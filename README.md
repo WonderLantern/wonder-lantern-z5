@@ -49,12 +49,12 @@
 
 | 功能 | 说明 | 实机验证 |
 | --- | --- | --- |
-| 🆕 机内 3D LUT 与实时取景预览 | 支持 17×17×17 三线性 3D LUT（`.WL3` 格式，内嵌中英文名与 160×120 缩略图），可调 0%–100% 强度；**B108 固件新增实时取景 MIPU 拟合预览**；附 10 个起步预设、独立 100 种预设库及离线 `.cube/.3dl/HaldCLUT` 浏览器转换器；NEF 原始数据不变。详见[使用指南](docs/LUT_GUIDE.md) | **作者实机测试通过**（B108） |
-| 🆕 机内柔焦（白柔 / 黑柔） | 图像效果 → 柔焦：支持白柔（White Mist）与黑柔（Black Mist）各 1–3 档，与 3D LUT 共享亮度遍历，柔和高光并营造胶片光晕 | **作者实机测试通过**（B110） |
-| 🆕 人像美颜磨皮（F5） | 图像效果 → 美颜磨皮：关闭 / 低 / 中 / 高，基于肤色色度掩膜与 Y 平面保边平滑，平滑肤质同时保留五官轮廓与发丝细节 | **作者实机测试通过**（B84） |
-| 🆕 宽区域 AF（L/S）框内人脸/眼部/动物识别 | 在宽区域 AF (L) 和 (S) 下启用框内人脸/眼部与动物识别（需在自定义设定 `a4` 开启人物或动物）；支持跟踪 ID 粘滞、死区防抖、12 帧缺失保持、原厂人脸框配色及 AF-S 合焦隐藏红框 | **作者实机测试通过**（B65） |
-| 🆕 照片 i 菜单第 2 页与原厂样式拨轮条 | 照片 i 菜单新增第 2 页快捷格（画幅、LUT、美颜磨皮、柔焦、胶片颗粒），`f1`（自定义 i 菜单）列表扩展至 42 行；底部调节条全部采用**原厂单排/双排拨轮条**与 2px 黑边标题；B113 将 LUT 格升级为**前拨轮调强度、后拨轮切风格**双排条 | B107/B110/B112 实机通过；**B113 LUT 双排拨轮条 `camera_verified: false`** |
-| 🆕 固件内置常用汉字字库（B56） | 本机重排原厂字库区并注入 3,000 个开源 Noto Sans CJK SC（SIL OFL 1.1）GB2312 一级汉字，扩展菜单不再缺字（说明：会移除阿拉伯/孟加拉/印地/泰米尔/泰卢固/泰文 6 种小语种字库，中英文正常） | **作者实机测试通过**（B56） |
+| 🆕 机内 3D LUT 与实时取景预览 | 支持 17×17×17 三线性 3D LUT（`.WL3` 格式，内嵌中英文名与 160×120 缩略图），可调 0%–100% 强度；**B108 固件新增实时取景 MIPU 拟合预览**；附 10 个起步预设、独立 100 种预设库及离线 `.cube/.3dl/HaldCLUT` 浏览器转换器；NEF 原始数据不变。见[使用指南](docs/LUT_GUIDE.md) · [实现原理](docs/LUT_ENGINE.md) | **作者实机测试通过**（B108） |
+| 🆕 机内柔焦（白柔 / 黑柔） | 图像效果 → 柔焦：支持白柔（White Mist）与黑柔（Black Mist）各 1–3 档，与 3D LUT 共享亮度遍历，柔和高光并营造胶片光晕；见[实现原理](docs/SOFT_FOCUS.md) | **作者实机测试通过**（B110） |
+| 🆕 人像美颜磨皮（F5） | 图像效果 → 美颜磨皮：关闭 / 低 / 中 / 高，人脸框锁存 + 4×4 下采样保边平滑 + 羽化椭圆权重与梯度门控，平滑肤质同时保留五官轮廓与发丝细节；见[实现原理](docs/SKIN_SOFTENING.md) | **作者实机测试通过**（B84） |
+| 🆕 宽区域 AF（L/S）框内人脸/眼部/动物识别 | 在宽区域 AF (L) 和 (S) 下启用框内人脸/眼部与动物识别（需在自定义设定 `a4` 开启人物或动物）；支持跟踪 ID 粘滞、死区防抖、12 帧缺失保持、原厂人脸框配色及 AF-S 合焦隐藏红框；见[实现原理](docs/WIDE_AREA_AF.md) | **作者实机测试通过**（B65） |
+| 🆕 照片 i 菜单第 2 页与原厂样式拨轮条 | 照片 i 菜单新增第 2 页快捷格（画幅、LUT、美颜磨皮、柔焦、胶片颗粒），`f1`（自定义 i 菜单）列表扩展至 42 行；底部调节条全部采用**原厂单排/双排拨轮条**与 2px 黑边标题；B113 将 LUT 格升级为**前拨轮调强度、后拨轮切风格**双排条；见[实现原理](docs/IMENU_PAGE2_DIAL.md) | B107/B110/B112 实机通过；**B113 LUT 双排拨轮条 `camera_verified: false`** |
+| 🆕 固件内置常用汉字字库（B56） | 本机重排原厂字库区并注入 3,000 个开源 Noto Sans CJK SC（SIL OFL 1.1）GB2312 一级汉字，扩展菜单不再缺字（说明：会移除阿拉伯/孟加拉/印地/泰米尔/泰卢固/泰文 6 种小语种字库，中英文正常）；见[实现原理](docs/FONT_REPACK.md) | **作者实机测试通过**（B56） |
 | 🆕 视频码率提升（B85） | 扩展功能 → 视频码率：原厂 / 均衡 / 高质量三档，提升 4K / 1080p 高画质录制码率 | 已合入模块 |
 | 🆕 连拍定格选项（B82） | 新增连拍画面定格开关 | 已合入模块 |
 | 自定义快门声音 | 播放卡上的 WAV，最多 5 个音效，可调类型、音量；电子快门、机械快门分开开关（机械默认关） | **作者实机测试通过**（A55） |
@@ -218,10 +218,10 @@ A:\Z5LOG\DIAG01.BIN ~ DIAG20.BIN
 | `patch.py`、`patch_data/` | 本机补丁器、105 处代码补丁清单与开源 Noto Sans SC 字形数据（不含任何尼康固件或原厂字库字节） |
 | `card/Z5APP.BIN`、`card/LUT/`、`card/SHUTTER/` | B113 预编译卡上模块、10 个起步 `.WL3` LUT 与 5 个测试快门音效 |
 | `src/firmware_hooks/` | 固件钩子源码（含 B65 宽区域 AF `wide_af_subject.S`、开源字库重排 `repack_fonts.py` 等） |
-| `src/card_module/` | 卡上模块核心源码（含 `lut/`、`imenu/`、`skin_softening/` 等） |
+| `src/card_module/` | 卡上模块核心源码（含 `lut/`、`soft_focus/`、`imenu/`、`skin_softening/` 等） |
 | `tools/lut_converter/` | 离线浏览器 `.cube` / `.3dl` / HaldCLUT → `.WL3` 转换工具 |
 | `tools/windows_packager/` | Windows 免安装自动安装器打包脚本与源码 |
-| `docs/` | [LUT 使用指南](docs/LUT_GUIDE.md)、[B52→B113 技术实现](docs/NEW_FEATURES_B52_TO_B113.md)、[照片画幅](docs/PHOTO_ASPECT.md)、[胶片颗粒](docs/FILM_GRAIN.md)、[B 门定时](docs/TIMED_BULB.md)、[连拍提速](docs/BURST_SPEED.md)、[卡模块构建](docs/CARD_MODULE_BUILD.md) |
+| `docs/` | [LUT 使用指南](docs/LUT_GUIDE.md)、[3D LUT 与取景预览](docs/LUT_ENGINE.md)、[柔光（白柔/黑柔）](docs/SOFT_FOCUS.md)、[人像美颜磨皮](docs/SKIN_SOFTENING.md)、[宽区域 AF 识别](docs/WIDE_AREA_AF.md)、[照片 i 菜单第 2 页与拨轮](docs/IMENU_PAGE2_DIAL.md)、[固件字库重排](docs/FONT_REPACK.md)、[B52→B113 总览](docs/NEW_FEATURES_B52_TO_B113.md)、[照片画幅](docs/PHOTO_ASPECT.md)、[胶片颗粒](docs/FILM_GRAIN.md)、[B 门定时](docs/TIMED_BULB.md)、[连拍提速](docs/BURST_SPEED.md)、[卡模块构建](docs/CARD_MODULE_BUILD.md) |
 
 ---
 
