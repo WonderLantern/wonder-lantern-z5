@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Z5 LUT 转换器</title>
+<style>
+body{margin:0;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif;background:#f6f5f2;color:#222}
+header,main,footer{max-width:1180px;margin:auto;padding:16px 20px}
+h1{font-size:26px;margin:8px 0} .lead{color:#555} a{color:#0a58ca}
+code{background:#e9e7e2;padding:1px 5px;border-radius:4px} ol{padding-left:20px}
+#drop{border:2px dashed #aaa;border-radius:12px;padding:28px;text-align:center;background:#fff;cursor:pointer}
+#drop.over{border-color:#1d1d1d;background:#efeee9}
+.btn{display:inline-block;background:#1d1d1d;color:#fff;border:0;padding:9px 16px;border-radius:8px;cursor:pointer;font:inherit}
+.btn.light{background:#fff;color:#222;border:1px solid #bbb} .btn:disabled{opacity:.4;cursor:default}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
+.item{display:grid;grid-template-columns:minmax(260px,480px) 1fr;gap:16px;background:#fff;border-radius:10px;
+ box-shadow:0 1px 3px #0002;padding:14px;margin:14px 0}
+@media(max-width:720px){.item{grid-template-columns:1fr}}
+.item canvas.pv{width:100%;border-radius:6px;cursor:pointer;touch-action:none}
+.item .f{display:grid;gap:8px;align-content:start}
+.item label{display:grid;gap:2px;font-size:13px;color:#555} .item input,.item select{font:inherit;padding:5px 8px;
+ border:1px solid #bbb;border-radius:6px}
+.item .err{color:#b00020;font-size:13px;min-height:1em} .item .note{color:#777;font-size:13px}
+.thumb{display:flex;gap:10px;align-items:center;font-size:13px;color:#555}
+.thumb canvas{width:144px;height:72px;image-rendering:pixelated;border:1px solid #ccc;border-radius:3px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center} .bad{color:#b00020}
+footer{color:#666;font-size:13px}
+</style></head><body>
+<header>
+<h1>Z5 LUT 转换器</h1>
+<p class="lead">把自己找的 LUT 转成 Z5 卡上模块（图像效果 → LUT）能读的 <code>.WL3</code>，自动写入菜单名字和小预览图。
+全部在浏览器里完成，文件不会上传。</p>
+<ol>
+<li>把 LUT 文件拖进下面的框，可以一次放多个。支持 <code>.cube</code>（3D，也支持带 1D 的）、<code>.3dl</code>、HaldCLUT 图片（如 512×512 的 <code>.png</code>），以及已有的 <code>.WL3</code> / <code>.WL3L</code>（可以改名字、补小图）。</li>
+<li>给每个 LUT 填中文名和英文名，选卡上的位置 1–10：相机是中文时显示中文名，英文时显示英文名。</li>
+<li>下载后放进存储卡根目录的 <code>LUT</code> 文件夹，文件名必须是 <code>1.WL3</code> 到 <code>10.WL3</code>。“全部下载”得到的 zip 里已经是 <code>LUT/n.WL3</code>，解压到卡根目录即可。</li>
+</ol>
+<p class="note">说明：Z5 处理的是普通照片（sRGB / Rec.709）。给 Log 视频素材（S-Log、N-Log、V-Log 等）做的 LUT 套到照片上会严重偏色、过曝，请选“照片 / Rec.709 输入”的 LUT。
+LUT 会被重采样成 17×17×17 网格，非常极端的 LUT 细节会略有损失。</p>
+<div id="drop">把 LUT 文件拖到这里，或<b>点这里选择文件</b>
+<input id="pick" type="file" multiple accept=".cube,.3dl,.png,.tif,.tiff,.jpg,.wl3,.wl3l,.WL3,.WL3L" hidden></div>
+<div class="bar">
+<button class="btn" id="all" disabled>全部下载（zip）</button>
+<span class="row">样片：<button class="btn light" id="usePhoto">换成自己的照片…</button>
+<input id="photo" type="file" accept="image/*" hidden><span id="photoNote" class="note">默认是公共领域（CC0）的汽车照片</span></span>
+</div>
+</header>
+<main id="list"></main>
+<footer>
+<p>小预览图用样片套用 LUT 后缩成 72×36，和 LUT 库保持一致；换成自己的照片后，之后转换的文件会用新照片做小图。
+预览用的计算方法与相机里的模块相同（17³ 三线性），相机里的实际观感还会随白平衡和优化校准而不同。按住预览图看原图。</p>
+<p>转换别人发布的 LUT 时请遵守原作者的许可。生成的文件格式说明见项目仓库 <code>research/lut</code>。</p>
+</footer>
+<script src="lut_convert.js"></script>
+<script>
+'use strict';
+const L = window.Z5LUT, PW = 480, PH = 320;
+const items = [];
+let photo = null, thumbBase = null;             // RGBA of the sample at 480x320 and at 72x36
+
+function loadImage(src) {
+  return new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = src; });
+}
+function draw(img, w, h, aspect) {              // centre crop to w:h (or aspect) and scale
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+  const a = aspect || w / h, iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  let sw = iw, sh = iw / a; if (sh > ih) { sh = ih; sw = ih * a; }
+  x.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, w, h);
+  return x.getImageData(0, 0, w, h).data;
+}
+async function setSample(img) {
+  photo = draw(img, PW, PH);
+  thumbBase = draw(img, L.THUMB_W, L.THUMB_H);
+  for (const it of items) await render(it);
+}
+
+function baseName(name) { return name.replace(/\.[^.]*$/, ''); }
+function defaultEn(s) { return s.replace(/[^ -~]/g, '').replace(/[_]+/g, ' ').trim().slice(0, 16); }
+function defaultZh(s) { const t = s.trim().slice(0, 16); return L.checkZh(t) ? defaultEn(s) : t; }
+function freeSlot() {
+  for (let n = 1; n <= 10; n++) if (!items.some(it => it.slot === n)) return n;
+  return 0;
+}
+
+async function readFile(file) {
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (ext === 'cube') return L.parseCube(await file.text());
+  if (ext === '3dl') return L.parse3dl(await file.text());
+  if (ext === 'wl3' || ext === 'wl3l') return L.parseWl3(await file.arrayBuffer());
+  if (!['png', 'tif', 'tiff', 'jpg', 'jpeg'].includes(ext)) throw new Error('不支持的文件类型（支持 .cube、.3dl、HaldCLUT 图片、.WL3）');
+  const bmp = await createImageBitmap(file, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+    .catch(() => { throw new Error('图片无法读取'); });
+  const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+  const x = c.getContext('2d', { colorSpace: 'srgb' }); x.drawImage(bmp, 0, 0);
+  return L.parseHald(x.getImageData(0, 0, bmp.width, bmp.height).data, bmp.width, bmp.height);
+}
+
+async function addFiles(files) {
+  for (const file of files) {
+    const it = { file: file.name };
+    try {
+      const r = await readFile(file);
+      Object.assign(it, r);
+      const stem = r.title || baseName(file.name);
+      it.zh = r.zh != null ? r.zh : defaultZh(stem);
+      it.en = r.en != null ? r.en : defaultEn(stem);
+    } catch (e) { it.error = e.message || String(e); }
+    it.slot = it.error ? 0 : freeSlot();
+    items.push(it);
+    build(it);
+  }
+  refresh();
+}
+
+function build(it) {
+  const el = it.el = document.createElement('section');
+  el.className = 'item';
+  if (it.error) {
+    el.innerHTML = `<div><b></b><div class="err"></div></div><div class="f"><button class="btn light">移除</button></div>`;
+    el.querySelector('b').textContent = it.file;
+    el.querySelector('.err').textContent = '无法转换：' + it.error;
+    el.querySelector('button').onclick = () => remove(it);
+    document.getElementById('list').append(el);
+    return;
+  }
+  const opts = ['<option value="0">不放卡（文件名自定）</option>'].concat(
+    [...Array(10)].map((_, i) => `<option value="${i + 1}">卡上第 ${i + 1} 个（${i + 1}.WL3）</option>`)).join('');
+  el.innerHTML = `<div><canvas class="pv" width="${PW}" height="${PH}"></canvas></div>
+<div class="f"><div class="note src"></div>
+<label>中文名（最多 16 字，只能用常用汉字）<input class="zh" maxlength="16"></label>
+<label>英文名（最多 16 个字符）<input class="en" maxlength="16"></label>
+<label>放到卡上的位置<select class="slot">${opts}</select></label>
+<div class="thumb"><canvas class="tb" width="${L.THUMB_W}" height="${L.THUMB_H}"></canvas><span>相机菜单里的小图</span></div>
+<div class="err"></div>
+<div class="row"><button class="btn dl">下载</button><button class="btn light rm">移除</button><span class="note size"></span></div></div>`;
+  el.querySelector('.src').textContent = it.file + (it.note ? '（' + it.note + '）' : '');
+  const zh = el.querySelector('.zh'), en = el.querySelector('.en'), slot = el.querySelector('.slot');
+  zh.value = it.zh; en.value = it.en; slot.value = it.slot;
+  zh.oninput = () => { it.zh = zh.value; refresh(); };
+  en.oninput = () => { it.en = en.value; refresh(); };
+  slot.onchange = () => { it.slot = +slot.value; refresh(); };
+  el.querySelector('.dl').onclick = () => download(it);
+  el.querySelector('.rm').onclick = () => remove(it);
+  const pv = el.querySelector('.pv');
+  const show = orig => {
+    if (!photo) return;
+    const out = orig ? photo : (it.preview || (it.preview = L.lutRgb(it.table, photo, new Uint8ClampedArray(photo.length))));
+    pv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(out), PW, PH), 0, 0);
+  };
+  it.show = show;
+  pv.addEventListener('pointerdown', () => show(true));
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(e => pv.addEventListener(e, () => show(false)));
+  document.getElementById('list').append(el);
+  render(it);
+}
+
+async function render(it) {
+  if (it.error || !it.el) return;
+  it.preview = null;
+  it.show(false);
+  if (thumbBase) {
+    const t = L.lutRgb(it.table, thumbBase, new Uint8ClampedArray(thumbBase.length));
+    it.el.querySelector('.tb').getContext('2d').putImageData(new ImageData(t, L.THUMB_W, L.THUMB_H), 0, 0);
+  }
+}
+
+function problems(it) {
+  const p = [L.checkZh(it.zh), L.checkEn(it.en)].filter(Boolean);
+  if (!it.zh.trim() && !it.en.trim()) p.push('至少填一个名字');
+  if (it.slot && items.filter(x => x.slot === it.slot).length > 1) p.push(`卡上第 ${it.slot} 个被多个 LUT 占用`);
+  return p;
+}
+function fileName(it) { return it.slot ? `${it.slot}.WL3` : (it.en.trim() || 'LUT').replace(/[^A-Za-z0-9-]+/g, '-') + '.WL3'; }
+
+function refresh() {
+  let ok = 0;
+  for (const it of items) {
+    if (it.error) continue;
+    const p = problems(it);
+    it.el.querySelector('.err').textContent = p.join('；');
+    it.el.querySelector('.dl').disabled = p.length > 0;
+    it.el.querySelector('.dl').textContent = '下载 ' + fileName(it);
+    if (!p.length) ok++;
+  }
+  document.getElementById('all').disabled = !ok || items.some(it => !it.error && problems(it).length);
+}
+
+async function make(it) {
+  const zh = it.zh.trim() || it.en.trim(), en = it.en.trim() || '';
+  return L.buildFile(it.table, zh, en, thumbBase);
+}
+function save(name, data) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function download(it) {
+  const d = await make(it);
+  it.el.querySelector('.size').textContent = d.length.toLocaleString() + ' 字节';
+  save(fileName(it), d);
+}
+function remove(it) {
+  items.splice(items.indexOf(it), 1);
+  it.el.remove();
+  refresh();
+}
+
+document.getElementById('all').onclick = async () => {
+  const files = [];
+  for (const it of items) if (!it.error) files.push({ name: (it.slot ? 'LUT/' : 'LUT-extra/') + fileName(it), data: await make(it) });
+  save('Z5-LUT-converted.zip', L.zip(files));
+};
+const drop = document.getElementById('drop'), pick = document.getElementById('pick');
+drop.onclick = () => pick.click();
+pick.onchange = () => { addFiles([...pick.files]); pick.value = ''; };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles([...e.dataTransfer.files]); };
+document.getElementById('usePhoto').onclick = () => document.getElementById('photo').click();
+document.getElementById('photo').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  await setSample(await loadImage(URL.createObjectURL(f)));
+  document.getElementById('photoNote').textContent = '已换成：' + f.name + '（只在本机使用）';
+};
+loadImage('previews/car/000.jpg').then(setSample).catch(() => {
+  document.getElementById('photoNote').innerHTML = '<span class="bad">没找到默认样片，请点“换成自己的照片”选一张（用于预览和小图）</span>';
+});
+</script></body></html>

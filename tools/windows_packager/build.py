@@ -73,7 +73,8 @@ def main():
     for module in app.REQUIRED:
         command.extend(['--hidden-import', module])
     for source, target in [('patch.py', 'assets'), ('patch_data', 'assets/patch_data'),
-                           ('card', 'assets/card'), ('LICENSE', 'assets'), ('NOTICE.md', 'assets'),
+                           ('card', 'assets/card'), ('tools/lut_converter', 'assets/tools/lut_converter'),
+                           ('LICENSE', 'assets'), ('NOTICE.md', 'assets'),
                            ('README.md', 'assets'), ('README.en.md', 'assets'), ('licenses', 'assets/licenses')]:
         command.extend(['--add-data', str(repo / source) + ';' + target])
     command.extend(['--add-data', str(HERE / GUIDE[args.lang]) + ';.', '--add-data', str(lang_file) + ';.'])

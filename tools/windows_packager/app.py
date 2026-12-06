@@ -32,7 +32,7 @@ from pathlib import Path
 ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent))
 ASSETS = ROOT / 'assets'
 USER = Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'Z5Extensions'
-VERSION = 'B52'
+VERSION = 'B113'
 # patch.py and the z5mod decoder (z5mod_fw.container, z5mod_fw.platform.z5_150) are loaded from source at run time,
 # so PyInstaller cannot see their imports; build.py passes these as hidden imports and --selftest checks them.
 REQUIRED = ('__future__', 'argparse', 'binascii', 'dataclasses', 'gzip', 'hashlib', 'importlib', 'importlib.util',
@@ -228,7 +228,9 @@ def selftest():
             importlib.import_module(name)
         except Exception as e:                      # noqa: BLE001 - report every failure
             missing.append(f'{name}: {e}')
-    for path in (ASSETS / 'patch.py', ASSETS / 'patch_data' / 'patches.json', ASSETS / 'card' / 'Z5APP.BIN',
+    for path in (ASSETS / 'patch.py', ASSETS / 'patch_data' / 'patches.json',
+                 ASSETS / 'patch_data' / 'hans_glyphs.json.gz', ASSETS / 'card' / 'Z5APP.BIN',
+                 ASSETS / 'tools' / 'lut_converter' / 'convert.html',
                  ROOT / T['guide'], CA_BUNDLE) + tuple(ROOT / src for src, _ in T['copies']):
         if not path.exists():
             missing.append(f'missing file: {path.name}')
