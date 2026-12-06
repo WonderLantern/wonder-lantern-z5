@@ -40,6 +40,8 @@ Download from the **[B113 Release Page](https://github.com/WonderLantern/wonder-
 | **[`Z5-LUT-100-ZH.zip`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/b113-20261206/Z5-LUT-100-ZH.zip)** | **100 In-Camera 3D LUT Presets (Chinese filenames)**: `001-经典胶片.WL3` .. `100-暖高光.WL3` + Chinese `index.html` gallery |
 
 > The older B52 installer release has been retired. To upgrade, download the new `Z5Extensions-EN.exe` and regenerate. The first run downloads and SHA-256-verifies the pinned `z5mod` decoder (manual browser-archive import is built in if a proxy/antivirus blocks direct download).
+>
+> **⚠️ Important when upgrading from B52 or earlier**: you **must flash the newly generated `EG165050.BIN` (B108 firmware)** — do not only replace `Z5APP.BIN` on the SD card. Keeping older firmware will cause missing Chinese characters (boxes) in LUT/new menus and will prevent Wide-area AF subject detection, LUT live-view preview, and photo i-menu page 2 from working.
 
 ---
 

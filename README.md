@@ -40,6 +40,8 @@
 | **[`Z5-LUT-100-EN.zip`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/b113-20261206/Z5-LUT-100-EN.zip)** | **100 种机内 3D LUT 预设库（英文命名版）**，含 `001-FILM.WL3` ～ `100-WARM-HIGHLIGHT.WL3` + 英文离线预览网页 `index.html` |
 
 > 旧版 B52 自动安装器已下线，升级请直接下载新版 `Z5Extensions.exe` 重新生成。首次生成需联网下载并校验 `z5mod` 解码器；若因代理/加速器下载失败，程序会弹出链接，用浏览器下载后在程序里导入即可（仍会逐文件核对 SHA-256）。
+>
+> **⚠️ 旧版升级必看**：从 B52、B47、B18 等任意旧版本升级时，**必须把本次新生成的 `EG165050.BIN`（B108 固件）刷进相机**，不能只替换存储卡上的 `Z5APP.BIN`。只换卡文件不刷固件会导致 LUT 与新菜单中文字显示方框（缺字），且宽区域 AF 识别、LUT 实时取景预览、照片 i 菜单第 2 页均无法生效。
 
 ---
 
