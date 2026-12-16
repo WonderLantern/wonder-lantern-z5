@@ -32,7 +32,7 @@ from pathlib import Path
 ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent))
 ASSETS = ROOT / 'assets'
 USER = Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'Z5Extensions'
-VERSION = 'B113'
+VERSION = 'C140'
 # patch.py and the z5mod decoder (z5mod_fw.container, z5mod_fw.platform.z5_150) are loaded from source at run time,
 # so PyInstaller cannot see their imports; build.py passes these as hidden imports and --selftest checks them.
 REQUIRED = ('__future__', 'argparse', 'binascii', 'dataclasses', 'gzip', 'hashlib', 'importlib', 'importlib.util',
@@ -67,8 +67,9 @@ TEXT = {
                         '1. 用浏览器打开下面的链接，下载解码器压缩包：\n{url}\n'
                         '2. 回到本程序，选择下载好的压缩包。程序会逐个核对文件的 SHA-256，之后生成不再需要联网。',
         ask_import='\n\n链接已复制到剪贴板。现在选择已下载的压缩包吗？', import_title='选择解码器压缩包',
-        archive_files='压缩包', archive_bad='这个压缩包不是所需版本的解码器：', guide='使用说明.txt', guide_out='使用说明.txt',
+        archive_files='压缩包', archive_bad='这个压缩包不是所需版本的解码器：',
         restore_dir='刷回原厂用这个（只含原厂MAIN）',
+        renames=(('new-card-only', '新卡才用'), ('Z5-LUT-Converter.html', 'Z5-LUT转换器.html'), ('licenses', '许可')),
         copies=(('AudioConverter.exe', '快门声音转换工具.exe'), ('make_snd_wav.py', '音频转换工具源码.py'),
                 ('audio_app.py', '音频转换界面源码.py'), ('GPL-2.0.txt', '音频转换工具-GPL-2.0.txt'))),
     'en': dict(
@@ -91,7 +92,7 @@ TEXT = {
         ask_import='\n\nThe link has been copied to the clipboard. Choose the downloaded archive now?',
         import_title='Choose the decoder archive', archive_files='Archives',
         archive_bad='This archive is not the required decoder version: ',
-        guide='Instructions.txt', guide_out='Instructions.txt', restore_dir='restore-stock-MAIN (use this to go back to stock)',
+        restore_dir='restore-stock-MAIN (use this to go back to stock)', renames=(),
         copies=(('AudioConverter.exe', 'ShutterSoundConverter.exe'), ('make_snd_wav.py', 'sound_converter_source.py'),
                 ('audio_app.py', 'sound_converter_ui_source.py'), ('GPL-2.0.txt', 'ShutterSoundConverter-GPL-2.0.txt'))),
 }
@@ -209,8 +210,8 @@ def generate(source, dest):
         sys.argv = ['patch.py', '--source', str(source), '--output', str(staging)]
         patch.main()
         (staging / patch.RESTORE_DIR).rename(staging / T['restore_dir'])
-        guide = (ROOT / T['guide']).read_text(encoding='utf-8')
-        (staging / T['guide_out']).write_text(guide, encoding='utf-8-sig', newline='\r\n')
+        for old_name, new_name in T['renames']:
+            (staging / old_name).rename(staging / new_name)
         for src, dst in T['copies']:
             shutil.copyfile(ROOT / src, staging / dst)
         staging.rename(dest)
@@ -230,8 +231,10 @@ def selftest():
             missing.append(f'{name}: {e}')
     for path in (ASSETS / 'patch.py', ASSETS / 'patch_data' / 'patches.json',
                  ASSETS / 'patch_data' / 'hans_glyphs.json.gz', ASSETS / 'card' / 'Z5APP.BIN',
-                 ASSETS / 'tools' / 'lut_converter' / 'convert.html',
-                 ROOT / T['guide'], CA_BUNDLE) + tuple(ROOT / src for src, _ in T['copies']):
+                 ASSETS / 'tools' / 'lut_converter' / 'Z5-LUT-Converter.html',
+                 ASSETS / 'tools' / 'pixel_shift_merge' / 'Z5PixelShiftMerge.exe',
+                 ASSETS / 'docs' / 'manual' / 'Z5-C140-使用说明.pdf', ASSETS / 'docs' / 'manual' / 'Z5-C140-功能介绍.pdf',
+                 ASSETS / 'licenses' / 'LUT-NextZ5-MIT.txt', CA_BUNDLE) + tuple(ROOT / src for src, _ in T['copies']):
         if not path.exists():
             missing.append(f'missing file: {path.name}')
     return missing

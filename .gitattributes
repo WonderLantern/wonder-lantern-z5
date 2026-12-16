@@ -1,0 +1,4 @@
+src/z5mod-sdk/** -text
+card/LUT/*.L84 binary
+tools/pixel_shift_merge/*.exe binary
+docs/manual/*.pdf binary

@@ -1,6 +1,7 @@
 /* Both outputs skip the native first walk, drawing on later checked walks.
  * Native controls keep their usual order. No firmware or instruction edits. */
 #include "aspect_mask.h"
+#include "pxs_overlay.h"   /* X20 */
 #include "boot_anim.h"
 #define Z5_WALK_FIRST_RETURN  0x1030D8B5u
 #define Z5_WALK_SECOND_RETURN 0x1030D8DFu
@@ -128,7 +129,7 @@ static u32 overlay_source_paint_impl(u32 object)
      * busy / inactive, this pass paints the mask alone: no level, histogram or native level cleanup; every
      * ordering, surface and descriptor check below still applies. */
     u32 why = overlay_reason();
-    u32 mask_only = (why == 4u || (why == 0u && !s->active)) && aspect_mask_ratio();
+    u32 mask_only = (why == 4u || (why == 0u && !s->active)) && (aspect_mask_ratio() || pxs_box_wanted());   /* X20 */
 #ifdef BOOT_ANIM
     u32 anim_only = boot_anim_active();
     if (anim_only) mask_only = 1u;
@@ -215,11 +216,13 @@ static u32 overlay_source_paint_impl(u32 object)
     } else {
         painted = (!mask_only && (flags & 2u)) ? level_paint() : 1u;
         aspect_mask_paint(s, mapped, width, height);   /* A74: 4:3 live-view mask (LCD); A79: EVF too */
+        pxs_box_paint(mapped, width, height);          /* X20: pixel-shift merge box */
         if (mask_only) s->mask_only_paints++;
     }
 #else
     u32 painted = (!mask_only && (flags & 2u)) ? level_paint() : 1u;
     aspect_mask_paint(s, mapped, width, height);   /* A74: 4:3 live-view mask (LCD); A79: EVF too */
+    pxs_box_paint(mapped, width, height);          /* X20: pixel-shift merge box */
     if (mask_only) s->mask_only_paints++;
 #endif
     s->ready = 0; s->drawing_image = s->drawing_bank = 0;

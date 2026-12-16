@@ -11,14 +11,18 @@
 > - **刷机前**：电池充满。**取下第三方镜头**，装尼康镜头或机身盖。卡上只放一个固件文件。
 > - **刷机中**：不要关机、不要取出电池或存储卡、不要按键。进度长时间不动时**继续等待**，拍下屏幕并联系维护者，**不要取出电池**。
 > - **镜头兼容性**：作者只用**尼康原厂、腾龙和唯卓仕**镜头测试过。其他第三方镜头（特别是其他国产品牌）**不能保证**正常使用。已有一例报告：永诺 85 mm 在本固件下无法识别光圈环、无法激活镜头，原因调查中。
+>   - **副厂镜头不能正常使用时，请先把镜头固件更新到厂商发布的最新版本再试**（用厂商自己的更新工具或底座）。**已经有镜头通过更新固件恢复正常使用的案例。**
 > - **救砖的范围**：SAPP 救援只能救 MAIN。EX 损坏时它也无能为力。
 >
 > 完整步骤见下方[恢复](#恢复)。
 
 > [!TIP]
-> ### 📖 [3D LUT 与 100 种预设使用教程 →](docs/LUT_GUIDE.md) · 🔧 [B52 → B113 新增功能技术实现 →](docs/NEW_FEATURES_B52_TO_B113.md)
-> 当前发布版为 **B113**（固件 **B108** + 卡上模块 **B113**）。
+> ### 📖 [使用说明 PDF](docs/manual/Z5-C140-使用说明.pdf) · [功能介绍 PDF](docs/manual/Z5-C140-功能介绍.pdf) · 🔧 [B113 → C140 实现说明 →](docs/NEW_FEATURES_B113_TO_C140.md)
+> 当前发布版为 **C140**（固件 **C125** + 卡上模块 **C140**）。
 > **救砖（SAPP）**：MAIN 固件损坏可以不拆机救回，原理和方法见 [WonderLantern/z5-sapp-rescue](https://github.com/WonderLantern/z5-sapp-rescue)。
+
+> [!WARNING]
+> **C140 是合并版，作为一个整体还没有在作者相机上完整验收**（`camera_verified: false`）。其中各功能分别上过机：C125 固件、S98 实况照片、像素位移与电脑合成、宽区人脸对焦。合并后的模块只做了离线检查和模拟器测试。介意的话请继续使用 B113。
 
 **简体中文** · [English](README.en.md)
 
@@ -28,171 +32,130 @@
 
 ---
 
-## 下载（Windows 免安装自动工具 + 独立 100 种 LUT 预设包）
+## 下载
 
-前往 **[B113 发布页（Releases）](https://github.com/WonderLantern/wonder-lantern-z5/releases/tag/b113-20261206)** 下载：
+前往 **[C140 发布页](https://github.com/WonderLantern/wonder-lantern-z5/releases/tag/c140-20261217)** 下载：
 
 | 下载文件 | 说明 |
 | --- | --- |
-| **[`Z5Extensions.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/b113-20261206/Z5Extensions.exe)** | **Windows 中文自动安装器**（无需安装 Python）：选择自备的原厂 `Z_5_0150.bin`，自动生成 B108 固件、B113 卡上模块、10 个起步 LUT、离线 LUT 转换器、快门声音转换器以及原厂 MAIN 恢复文件 |
-| **[`Z5Extensions-EN.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/b113-20261206/Z5Extensions-EN.exe)** | **Windows 英文自动安装器**（English UI & guide） |
-| **[`Z5-LUT-100-ZH.zip`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/b113-20261206/Z5-LUT-100-ZH.zip)** | **100 种机内 3D LUT 预设库（中文命名版）**，含 `001-经典胶片.WL3` ～ `100-暖高光.WL3` + 离线预览网页 `index.html`（5 组 CC0 样片，按住看原图） |
-| **[`Z5-LUT-100-EN.zip`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/b113-20261206/Z5-LUT-100-EN.zip)** | **100 种机内 3D LUT 预设库（英文命名版）**，含 `001-FILM.WL3` ～ `100-WARM-HIGHLIGHT.WL3` + 英文离线预览网页 `index.html` |
+| **[`Z5Extensions.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5Extensions.exe)** | **Windows 中文自动安装器**（无需安装 Python）：选择自备的原厂 `Z_5_0150.bin`，生成 C125 固件、C140 卡上模块、10 个起步 LUT、LUT 转换器、像素位移电脑合成工具、两份 PDF 说明、快门声音转换器和原厂 MAIN 恢复文件 |
+| **[`Z5Extensions-EN.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5Extensions-EN.exe)** | Windows 英文自动安装器（英文界面；PDF 说明目前只有中文） |
+| **[`Z5PixelShiftMerge.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5PixelShiftMerge.exe)** | 像素位移电脑合成工具（单独下载；安装器输出里也有同一个文件） |
+| **[`Z5-LUT-100-L84.zip`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5-LUT-100-L84.zip)** | 100 种机内 LUT 预设（`.L84`）+ 离线预览网页 `index.html` |
 
-> 旧版 B52 自动安装器已下线，升级请直接下载新版 `Z5Extensions.exe` 重新生成。首次生成需联网下载并校验 `z5mod` 解码器；若因代理/加速器下载失败，程序会弹出链接，用浏览器下载后在程序里导入即可（仍会逐文件核对 SHA-256）。
+> **⚠️ 从 B113 或更早版本升级，必须刷一次本次生成的 `EG165050.BIN`（C125 固件）**，只换卡上的 `Z5APP.BIN` 不行：实况照片、宽区人脸实际对焦和对焦点记录都需要新固件。
 >
-> **⚠️ 旧版升级必看**：从 B52、B47、B18 等任意旧版本升级时，**必须把本次新生成的 `EG165050.BIN`（B108 固件）刷进相机**，不能只替换存储卡上的 `Z5APP.BIN`。只换卡文件不刷固件会导致 LUT 与新菜单中文字显示方框（缺字），且宽区域 AF 识别、LUT 实时取景预览、照片 i 菜单第 2 页均无法生效。
+> 首次生成需联网下载并校验 `z5mod` 解码器；若因代理/加速器下载失败，程序会给出链接，用浏览器下载后在程序里导入即可（仍逐文件核对 SHA-256）。
 
 ---
 
-## 功能一览（含 B52 → B113 新增）
+## 功能一览
 
-下表涵盖本项目全部功能，带 **🆕** 的为本次 **B52 → B113** 新增功能：
+带 **🆕** 的是 **B113 → C140** 新增或有较大变化的功能。实现原理见 [docs/NEW_FEATURES_B113_TO_C140.md](docs/NEW_FEATURES_B113_TO_C140.md)。
 
 | 功能 | 说明 | 实机验证 |
 | --- | --- | --- |
-| 🆕 机内 3D LUT 与实时取景预览 | 支持 17×17×17 三线性 3D LUT（`.WL3` 格式，内嵌中英文名与 160×120 缩略图），可调 0%–100% 强度；**B108 固件新增实时取景 MIPU 拟合预览**；附 10 个起步预设、独立 100 种预设库及离线 `.cube/.3dl/HaldCLUT` 浏览器转换器；NEF 原始数据不变。见[使用指南](docs/LUT_GUIDE.md) · [实现原理](docs/LUT_ENGINE.md) | **作者实机测试通过**（B108） |
-| 🆕 机内柔焦（白柔 / 黑柔） | 图像效果 → 柔焦：支持白柔（White Mist）与黑柔（Black Mist）各 1–3 档，与 3D LUT 共享亮度遍历，柔和高光并营造胶片光晕；见[实现原理](docs/SOFT_FOCUS.md) | **作者实机测试通过**（B110） |
-| 🆕 人像美颜磨皮（F5） | 图像效果 → 美颜磨皮：关闭 / 低 / 中 / 高，人脸框锁存 + 4×4 下采样保边平滑 + 羽化椭圆权重与梯度门控，平滑肤质同时保留五官轮廓与发丝细节；见[实现原理](docs/SKIN_SOFTENING.md) | **作者实机测试通过**（B84） |
-| 🆕 宽区域 AF（L/S）框内人脸/眼部/动物识别 | 在宽区域 AF (L) 和 (S) 下启用框内人脸/眼部与动物识别（需在自定义设定 `a4` 开启人物或动物）；支持跟踪 ID 粘滞、死区防抖、12 帧缺失保持、原厂人脸框配色及 AF-S 合焦隐藏红框；见[实现原理](docs/WIDE_AREA_AF.md) | **作者实机测试通过**（B65） |
-| 🆕 照片 i 菜单第 2 页与原厂样式拨轮条 | 照片 i 菜单新增第 2 页快捷格（画幅、LUT、美颜磨皮、柔焦、胶片颗粒），`f1`（自定义 i 菜单）列表扩展至 42 行；底部调节条全部采用**原厂单排/双排拨轮条**与 2px 黑边标题；B113 将 LUT 格升级为**前拨轮调强度、后拨轮切风格**双排条；见[实现原理](docs/IMENU_PAGE2_DIAL.md) | B107/B110/B112 实机通过；**B113 LUT 双排拨轮条 `camera_verified: false`** |
-| 🆕 固件内置常用汉字字库（B56） | 本机重排原厂字库区并注入 3,000 个开源 Noto Sans CJK SC（SIL OFL 1.1）GB2312 一级汉字，扩展菜单不再缺字（说明：会移除阿拉伯/孟加拉/印地/泰米尔/泰卢固/泰文 6 种小语种字库，中英文正常）；见[实现原理](docs/FONT_REPACK.md) | **作者实机测试通过**（B56） |
-| 🆕 视频码率提升（B85） | 固件内置，默认生效。**最高 135 Mbps**，实际码率随录制规格而异。**相机菜单不可调**。建议使用 V30 或更高等级的存储卡。 | 当前发布组合 `camera_verified: false` |
-| 🆕 连拍定格选项（B82） | 新增连拍画面定格开关 | 已合入模块 |
-| 自定义快门声音 | 播放卡上的 WAV，最多 5 个音效，可调类型、音量；电子快门、机械快门分开开关（机械默认关） | **作者实机测试通过**（A55） |
-| 中英文菜单 | 卡上模块的所有菜单都有中英两种文字，自动跟随相机语言：简体、繁体中文显示简体中文，其他语言显示英文 | 中文：作者实机使用；英文：模拟器核对 |
-| 照片画幅 | 照片拍摄菜单选 4:3、5:4 或 2.33:1，JPG 和 NEF 按该比例记录。**相机原生裁切取景**：背屏和取景器上是原厂黑框，画面不变形，选完自动切换，开机自动恢复。只拍 NEF 时机内回放、放大也按所选比例显示。已知问题见[说明](docs/PHOTO_ASPECT.md) | **作者实机测试通过**（B18） |
-| 胶片颗粒 FILM | FUJI400 / HP5、强度 1–6，加在 JPG 和 NEF 内嵌预览上；每张约 1.1 秒。**开着颗粒时不建议高速连拍**（低速每秒 3 张连拍 20 多张不卡）。实现方法与参数见[说明](docs/FILM_GRAIN.md) | **作者实机测试通过**（A52） |
-| NEF 内写入 Lightroom 颗粒 | “NEF写入：开”时相机把颗粒设置写进 NEF 自带的 XMP；Lightroom 原始默认设置选“相机设置”，导入即自动带颗粒，不产生额外文件 | **作者实机测试通过**（Lightroom Classic 13.2） |
-| 胶片日期水印 | 设定菜单 → 扩展功能 → 胶片功能 → 胶片日期：在 JPG 右下角印拍摄日期（按照片方向转正）。5 种格式、4 种颜色、可选光晕，默认关闭；适配 4:3/5:4/2.33:1 等画幅，NEF 原始数据不变，设置保存在 `SHUTTER\Z5STAMP.CFG` | **作者实机测试通过**（B52） |
-| B 门定时 | 在照片拍摄菜单设时、分、秒、张数和间隔，按「开始」退出菜单，约 1.5 秒后曝光；实现方法和实测数据见[说明](docs/TIMED_BULB.md) | **作者实机测试通过**（A55） |
-| 自定义 DISP | DISP0～DISP3 可分别设置水平线、直方图和详细信息，后屏和取景器分别记忆页号 | 用户反馈 A39 正常；A52 作者实机测试通过 |
-| 直方图水平仪同框 | 水平仪页同时显示直方图 | 通过（照片模式、背屏） |
-| 取景网格样式 | 自定义设定 d8 增加 3×3 和 2×2，原厂“开启”仍是 4×4 | 通过（照片模式、背屏） |
-| 照片高光显示（斑马纹） | 把原厂视频的高光显示用到照片取景，设定菜单单独开关 | 通过（照片模式、背屏） |
-| 竖拍显示（测试版） | 竖着拿相机时取景信息、i 菜单、设置页转为竖版 | 作者实测，仍在测试 |
-| 竖拍触控（测试版） | 竖拍时触摸按竖版位置操作，含拖动选项条；可关闭 | 作者实测“差不多可以用” |
-| 焦距显示 | 所有 CPU 镜头都显示焦距（原厂只限电动变焦），可关闭 | 通过 |
-| 电量百分比 | 电池图标里显示剩余电量百分比（Noto Sans 字形，20% 以下变红），可关闭 | 通过（B19/B20 实机） |
-| 待机唤醒修复 | 熄屏后立刻唤醒时功能不丢失；B50 修复竖拍显示阻止进入待机（#14，待单独确认） | 通过 |
-| 扩展功能菜单 | 所有开关集中在设定菜单最后一行“扩展功能”，按快门声音、竖拍、显示、图像效果、胶片、自定义 DISP 分组 | 通过 |
-| 双卡／慢卡开机加载 | 插两张卡、慢卡或快速多次开关机时功能也能可靠加载（每 100 ms 重试、最多 40 次） | **作者实机测试通过**（B46+B47） |
-| 电脑读取照片加速 | USB 连电脑浏览照片时加快列表读取（移植 Z30 mtp-fast），卡上有模块时自动生效 | 作者已上机，**加速效果未验证** |
-| 连拍提速（测试版） | 机械 233→约 195 ms/张；静音目前无明显提速；**只适合 AF-S**，每次开机默认关；详见[说明](docs/BURST_SPEED.md) | 上游旧产物机械通过、静音未生效；本次组合待实机验证 |
-| USB 直连（实验） | 固件增加 PTP 厂商命令 `0x9FF0～0x9FF7`（只读白名单内存与卡文件读写），本发布不附带电脑端工具；见 [docs/PTP_USB.md](docs/PTP_USB.md) | **作者实机测试通过**（B45/B47） |
-| 测试记录 | 出问题时一键保存记录（`Z5LOG` 文件夹，循环 20 份），只含界面绘制、触摸与电池状态，不含照片内容 | 通过 |
+| 🆕 实况照片 | 照片拍摄菜单 → 实况照片：半按预录 1080p 视频，按下快门后照片与视频合成一个 `LVP_xxxx.JPG`（三星 / Google Motion Photo 格式），也可半按住满 3 秒自动拍。见[实现说明](docs/LIVE_PHOTO.md) | S98 实机通过；C140 新增的退出保护未上机 |
+| 🆕 像素位移 + 电脑合成 | 照片拍摄菜单 → 像素位移：4 / 8 / 16 / 24 张，16 张约 4800 万像素、24 张约 9600 万像素。**默认只拍 NEF，用随包的 `Z5PixelShiftMerge.exe` 在电脑上合成**（与机内合成结果逐字节相同，8 张约 1 秒），也可选机内合成 DNG / JPG。需要 FX 画幅、三脚架。见[实现说明](docs/PIXEL_SHIFT.md) | 拍摄与机内合成实机通过；电脑工具与相机结果一致 |
+| 🆕 LUT 新引擎（L84，16 槽） | `.L84` 4 MiB 直查表，拍照时双核分块处理；取景预览按硬件槽位顺序重新拟合（离线平均色差 6.49 → 约 3.8）；随包 10 个预设，另有 100 种预设库和新版离线转换器。见[使用指南](docs/LUT_GUIDE.md) · [实现原理](docs/LUT_L84.md) | 取景预览挂点实机通过；L84 拍照路径和新拟合 `camera_verified: false` |
+| 🆕 柔焦实时取景 | 白柔 / 黑柔在取景画面里就能看到效果 | B126 实机通过 |
+| 🆕 宽区人脸实际对焦与对焦点记录 | 宽区 S/L 识别到人脸时，相机真正按人脸框对焦；照片回放的对焦点落在人脸上。见[实现说明](docs/WIDE_AREA_AF.md) | **作者实机测试通过**（C121） |
+| 🆕 新卡设置文件 | 卡上没有 `SHUTTER\MENU.DAT` 时，第一次按扩展开关会自动建立（全部关闭） | `camera_verified: false` |
+| 🆕 修正 | 放大取景时焦距叠字、关闭竖拍后电量显示、快门声重复播放与切换、待机唤醒、i 菜单配置备份（`SHUTTER\Z5IMENU.BAK`）、定时 B 门状态 | 部分上机 |
+| 宽区域 AF（L/S）框内识别 | 宽区 L/S 下识别框内人脸 / 眼部 / 动物（自定义设定 `a4`），跟踪 ID 粘滞、防抖、短暂丢失保持、原厂人脸框配色 | **作者实机测试通过**（B65） |
+| 照片 i 菜单第 2 页与拨轮条 | 第 2 页快捷格（画幅、LUT、美颜、柔焦、颗粒），LUT 格后拨轮选风格、前拨轮调强度；`f1` 列表扩到 42 行。见[说明](docs/IMENU_PAGE2_DIAL.md) | B107/B110/B112 实机通过 |
+| 人像美颜磨皮 | 图像效果 → 美颜磨皮：关 / 低 / 中 / 高。见[说明](docs/SKIN_SOFTENING.md) | **作者实机测试通过** |
+| 柔焦（白柔 / 黑柔） | 图像效果 → 柔焦，各 1–3 档。见[说明](docs/SOFT_FOCUS.md) | **作者实机测试通过** |
+| 固件内置常用汉字字库 | 本机重排原厂字库区，注入 3,000 个开源 Noto Sans CJK SC 汉字（会移除 6 种小语种字库，中英文不受影响）。见[说明](docs/FONT_REPACK.md) | **作者实机测试通过** |
+| 视频码率提升 | 固件内置、默认生效，最高 135 Mbps，菜单不可调；建议 V30 以上存储卡 | 固件表改动 |
+| 连拍定格 / 连拍提速（测试） | 连拍画面定格开关；机械快门 233 → 约 195 ms/张，只适合 AF-S。见[说明](docs/BURST_SPEED.md) | 部分上机 |
+| 自定义快门声音 | 卡上 WAV，最多 5 个，电子 / 机械快门分开开关 | **作者实机测试通过** |
+| 中英文菜单 | 跟随相机语言：简体 / 繁体中文显示简体中文，其他语言显示英文 | 中文实机；英文模拟器核对 |
+| 照片画幅 | 4:3、5:4、2.33:1，原生裁切取景。见[说明](docs/PHOTO_ASPECT.md) | **作者实机测试通过** |
+| 胶片颗粒 / NEF 写入 Lightroom 颗粒 | FUJI400 / HP5，强度 1–6；可把颗粒设置写进 NEF 的 XMP。见[说明](docs/FILM_GRAIN.md) | **作者实机测试通过** |
+| 胶片日期水印 | JPG 右下角印日期，5 种格式、4 种颜色 | **作者实机测试通过** |
+| B 门定时 | 照片拍摄菜单设时长、张数、间隔。见[说明](docs/TIMED_BULB.md) | **作者实机测试通过** |
+| 自定义 DISP / 直方图水平仪同框 / 网格 / 斑马纹 | DISP0～DISP3 分别设置；d8 增加 3×3、2×2 网格；照片高光显示 | 通过 |
+| 竖拍显示与触控（测试） | 竖拿相机时界面和触控转为竖版 | 作者实测 |
+| 焦距显示 / 电量百分比 | 所有 CPU 镜头显示焦距；电池图标内显示百分比 | 通过 |
+| 双卡 / 慢卡加载、待机唤醒修复 | 开机每 100 ms 重试，最多 40 次 | **作者实机测试通过** |
+| USB 读取加速、USB 直连（实验） | 电脑读照片列表加速；PTP 厂商命令 `0x9FF0～0x9FF7`。见 [docs/PTP_USB.md](docs/PTP_USB.md) | 直连实机通过 |
+| 测试记录 | 设定菜单「保存测试记录」，写入 `Z5LOG`（循环 20 份），不含照片内容 | 通过 |
 
-> 新功能详细实现原理与源码导览见 **[docs/NEW_FEATURES_B52_TO_B113.md](docs/NEW_FEATURES_B52_TO_B113.md)**；开发记录见 [docs/PROGRESS.md](docs/PROGRESS.md)，路线图见 [PLAN.md](PLAN.md)。
+**本版不含**：鸟类识别、4K 24/25p 视野扩展（仍在研究，固件里的相关挂点在本版模块中不起作用，见实现说明第 3 节）。
+
+**所有扩展功能默认关闭**，在 设定菜单 → 扩展功能 里按需打开。
 
 ---
 
-## 3D LUT 与 100 种预设使用说明（必读）
+## 使用步骤
 
-安装器生成的 `card/LUT/` 已自带 **10 个起步预设**（`1.WL3` ～ `10.WL3`）。想更换为 100 种预设库中的任意风格，或导入自己的 `.cube` 文件，请按以下步骤操作：
+完整图文步骤见安装器输出里的 **`Z5-C140-使用说明.pdf`**。简要：
 
-1. **浏览挑选预设**：下载并解压 `Z5-LUT-100-ZH.zip`（中文名）或 `Z5-LUT-100-EN.zip`（英文名），双击打开 `index.html` 预览全部 100 种效果（支持切换 5 组 CC0 样片，**按住图片可对比原图**）。
-2. **复制到卡并改短文件名（关键！）**：
-   - 在存储卡（卡槽 1）根目录新建或打开 `LUT` 文件夹。
-   - 挑选最多 **10 个** `.WL3` 文件放进去，并**必须改名为**：
-     ```text
-     A:\LUT\1.WL3
-     A:\LUT\2.WL3
-     A:\LUT\3.WL3
-     ...
-     A:\LUT\10.WL3
-     ```
-   - **为什么必须改成 `1.WL3`～`10.WL3`？** 相机底层文件接口只认 **8.3 短文件名**（不支持中文名或长文件名）。**放心，每个 `.WL3` 文件内部自带中英文名称和缩略图，改名后相机菜单里依然会正常显示「经典胶片」等风格名，不会变成数字。**
-3. **机内使用与优化校准建议**：
-   - 菜单入口：**设定菜单 → 扩展功能 → 图像效果 → LUT**，或直接按 **i 键 → 第 2 页 → LUT**。
-   - **避免色彩冲突**：使用 LUT 时建议将原厂「设定优化校准」设为 **中性（NL）** 或 **标准（SD）**；NEF 原始 RAW 数据不受 LUT 影响。
-4. **导入自己的 `.cube` / `.3dl` / HaldCLUT**：打开安装器输出目录中的 `lut_converter/convert.html`（完全离线），转换导出 `.WL3` 后改名为 `1.WL3`～`10.WL3` 放入卡上 `LUT\` 即可。
+1. 运行 `Z5Extensions.exe`，选择原厂 `Z_5_0150.bin`，生成结果文件夹。
+2. **刷固件**（从 B113 或更早升级时必须）：电池充满，取下第三方镜头；把 `EG165050.BIN` 单独放在卡槽 1 根目录；设定菜单 → 固件版本 → 更新；完成后关机，删除卡上的 `EG165050.BIN`。
+3. **复制卡上文件**到卡槽 1 根目录：`Z5APP.BIN` 和整个 `LUT` 文件夹。
+4. **只有新卡**（卡上还没有 `SHUTTER` 文件夹）才把「新卡才用」里的 `SHUTTER`、`Z5LOG` 复制到根目录；老卡不要复制，以免覆盖你的设置和音效。
+5. 像素位移的照片用 `Z5PixelShiftMerge.exe` 在电脑上合成：把照片文件夹拖进窗口，自动分组，选格式后开始合成（只认 FX、14 位、无压缩 NEF）。
 
-更详细的图文说明与技术细节见 **[docs/LUT_GUIDE.md](docs/LUT_GUIDE.md)**。
-
----
-
-## 快速开始（命令行 / 手动构建）
-
-Windows 用户推荐直接用上方 `Z5Extensions.exe`；命令行用户（Python 3.10+）可按以下步骤构建：
-
-### 1. 准备原厂固件
-
-从尼康官网下载 Z 5 C 1.50 更新文件 `Z_5_0150.bin`，校验 SHA-256：
-`efc0ce70dcafdd96c64e95d8d50f6b7f0509fc0c2840b28d12b6f9e4877ee776`
-
-### 2. 本机生成刷机包
-
-```bash
-python patch.py --source Z_5_0150.bin --output output
-```
-
-首次运行会联网拉取固定提交的 [z5mod](https://github.com/youyli03/z5mod) 解码器并校验哈希。程序会先在本机用原厂固件和开源 Noto Sans 字形重排字库区，再核对全部 105 处代码补丁原字节，只有最终哈希完全匹配清单才会写出文件：
+安装器输出（中文版）：
 
 ```text
-output/EG165050.BIN                 B108 刷机文件（请勿分发）
-output/card/Z5APP.BIN               B113 卡上模块
-output/card/SHUTTER/MENU.DAT        设置文件（默认全关，必须保留）
-output/card/SHUTTER/1.WAV ~ 5.WAV   默认 5 个测试快门音效
-output/card/LUT/1.WL3 ~ 10.WL3      10 个起步 3D LUT 预设
-output/card/Z5LOG/DIAG01~20.BIN     20 个测试记录槽位
-output/lut_converter/               离线浏览器 LUT 转换器
-output/restore-stock-MAIN/          刷回原厂专用单 MAIN 文件
+EG165050.BIN                    C125 固件（请勿分发）
+Z5APP.BIN                       C140 卡上模块
+LUT\1.L84 ~ 10.L84              10 个起步 LUT
+新卡才用\SHUTTER\               MENU.DAT（全部扩展关闭）+ 1.WAV ~ 5.WAV
+新卡才用\Z5LOG\                 20 个测试记录槽位
+Z5-LUT转换器.html                离线 LUT 转换器（.cube / .3dl / HaldCLUT / 旧 .WL3 → .L84）
+Z5PixelShiftMerge.exe           像素位移电脑合成工具
+Z5-C140-使用说明.pdf / 功能介绍.pdf
+许可\                            随包 LUT 1–9 的 MIT 许可（NextZ5）
+快门声音转换工具.exe 等            快门声音转换器（GPL-2.0）
+刷回原厂用这个（只含原厂MAIN）\    原厂 MAIN 单文件
 ```
 
 核对 SHA-256：
-- `EG165050.BIN`（B108 固件）：`2427efaaca7ed4f6d98d08f5757d2b9b52ba6de731bd8383498aae4f3073814f`
-- `card/Z5APP.BIN`（B113 模块）：`decac24659e4d1881bdfee6a8c84081da2c6670e04582307438a8c16dae6f29b`
-- `restore-stock-MAIN/EG165050.BIN`（原厂 MAIN）：`1d9742a951ea8a8ebe695fa9bb1f29a3be73e16dfe4a8372d997e903bbc58e98`
+- `EG165050.BIN`（C125）：`a425a4f3e9ae38252a1f13819cbe982898a6b9c3e5f05572210740c18606743e`
+- `Z5APP.BIN`（C140）：`e92f1afa9bec067ac4296ea74214b8508b69b8eb09ff0337e2518ee440cf3b5c`
+- 原厂 MAIN：`1d9742a951ea8a8ebe695fa9bb1f29a3be73e16dfe4a8372d997e903bbc58e98`
 
-### 3. 刷入固件（从 B52 或更早版本升级需刷一次）
-
-1. 电池充满，**取下第三方镜头**，装尼康镜头或机身盖。卡槽 1 存储卡根目录只放 `EG165050.BIN`。
-2. 设定菜单 → 固件版本 → 更新，按屏幕提示完成。
-3. 关机，取下电池片刻再装回。
-4. 删除卡上的 `EG165050.BIN`。
-
-### 4. 复制卡上文件
-
-将 `output/card/` 里的所有内容复制到卡槽 1 存储卡根目录（升级老用户建议先备份原有 `SHUTTER\MENU.DAT` 和 `1.WAV~5.WAV`）：
-
-```text
-A:\Z5APP.BIN
-A:\SHUTTER\MENU.DAT
-A:\SHUTTER\1.WAV ~ 5.WAV
-A:\LUT\1.WL3 ~ 10.WL3
-A:\Z5LOG\DIAG01.BIN ~ DIAG20.BIN
-```
+命令行（Python 3.10+）：`python patch.py --source Z_5_0150.bin --output output`（英文目录名：`new-card-only`、`licenses`、`Z5-LUT-Converter.html`）。
 
 ---
 
-## 菜单结构（B113）
+## LUT
 
-卡上模块设置集中在**设定菜单最后三行**（「扩展功能」「连拍提速」「保存测试记录」），此外照片拍摄菜单含「照片画幅」「B门定时」，自定义设定 `d8` 含 3×3 / 2×2 网格，`f1` 支持将画幅 / LUT / 美颜 / 柔焦 / 颗粒放入照片 i 菜单（含第 2 页）。
+- 卡上 `LUT\1.L84` ～ `LUT\16.L84`，最多 16 个，必须用数字短文件名（风格名存在文件里，菜单照常显示名称）。
+- 100 种预设：下载 `Z5-LUT-100-L84.zip`，打开 `index.html` 挑选，复制后改名为 `1.L84` ～ `16.L84`。
+- 自己的 `.cube` / `.3dl` / HaldCLUT：用 `Z5-LUT转换器.html` 转换。
+- 菜单：设定菜单 → 扩展功能 → 图像效果 → LUT，或照片 i 菜单第 2 页。建议原厂优化校准设为标准或中性。
+
+详见 [docs/LUT_GUIDE.md](docs/LUT_GUIDE.md)。
+
+---
+
+## 菜单位置
 
 ```text
-扩展功能
-├─ 快门声音        电子/机械分开开关、类型 1–5、音量、重新载入
-├─ 竖拍功能        竖拍显示、竖拍触控
-├─ 显示功能        照片高光显示（斑马纹）、焦距显示、电量显示
-├─ 图像效果        LUT（预设/强度/预览）、美颜磨皮（低/中/高）、柔焦（白柔/黑柔 1–3）
-├─ 胶片功能        胶片颗粒（FUJI400/HP5、强度 1–6、NEF 写入）、胶片日期水印
-└─ 自定义DISP      DISP0～DISP3 独立配置水平仪、直方图与详细信息
+照片拍摄菜单   照片画幅、B门定时、实况照片、像素位移
+设定菜单最后   扩展功能（快门声音、竖拍、显示、图像效果、胶片、自定义DISP）、连拍提速、保存测试记录
+自定义设定     d8 网格 3×3 / 2×2；f1 可把画幅 / LUT / 美颜 / 柔焦 / 颗粒放进照片 i 菜单（含第 2 页）
 ```
-
-菜单语言自动跟随相机设置：简体/繁体中文显示简体中文，其他语言显示英文。
 
 ### 已知问题与注意事项
 
-- **照片画幅**（不影响实际成片比例）：只拍 NEF 时，即时回放第一次按放大偶尔黑屏或花屏，再按一次即正常；2.33:1 放大时右下角导航小窗有轻微形变；回放放大只对当前所选比例的照片有效。详见 [docs/PHOTO_ASPECT.md](docs/PHOTO_ASPECT.md)。
-- **胶片颗粒**：每张约多 1.1 秒处理，开着颗粒时请尽量不要高速连拍（低速每秒 3 张可连续拍 20 多张），详见 [docs/FILM_GRAIN.md](docs/FILM_GRAIN.md)。
-- **竖拍显示**：仍为测试功能，待机唤醒后电池和焦距可能需要再半按快门才出现；覆盖范围见 [docs/PORTRAIT_UI.md](docs/PORTRAIT_UI.md)。
-- **B113 LUT 双排拨轮条**：照片 i 菜单第 2 页 LUT 格的前后拨轮双排条尚待实机最终确认（`camera_verified: false`）。
+- **C140 整体未完整上机验收**，见页首提示。
+- 实况照片与像素位移不能同时用（实况强制 16:9 取景流程，像素位移需要 FX）。`LVP_` 文件通过 USB 看不到，请用读卡器。
+- 实况照片保存约 3 秒，这段时间里再半按不会开始新的预录。编码器异常时屏幕保持 ERR，长时间不消失请关机重开。
+- 像素位移电脑工具只认 FX、14 位、无压缩 NEF；本版拍摄时会自动切换，拍完恢复。
+- LUT 取景预览是近似效果，以成片为准；LUT 与实况照片同时开的速度未整体实测。
+- 照片画幅、胶片颗粒、竖拍显示的已知问题见各自说明文档。
 
 ### 反馈测试问题
 
 1. 让问题出现，停在出问题的画面，拍一张屏幕照片。
-2. 马上进入设定菜单最后一行「保存测试记录」按 OK，记下编号（如 `已存 01`），写一句当时做了什么、看到了什么。
-3. 把卡上 `Z5LOG` 里写过的 DIAG 文件、照片和说明一起发给维护者。记录只含界面绘制、触摸和电池等状态，不含照片内容与个人信息。
+2. 马上进入设定菜单最后一行「保存测试记录」按 OK，记下编号，写一句当时做了什么、看到了什么。
+3. 把卡上 `Z5LOG`（或 `SHUTTER`）里写过的 DIAG 文件、照片和说明一起发给维护者。记录只含界面绘制、触摸和电池等状态，不含照片内容与个人信息。
 
 ---
 
@@ -216,18 +179,20 @@ A:\Z5LOG\DIAG01.BIN ~ DIAG20.BIN
 
 | 路径 | 内容 |
 | --- | --- |
-| `patch.py`、`patch_data/` | 本机补丁器、105 处代码补丁清单与开源 Noto Sans SC 字形数据（不含任何尼康固件或原厂字库字节） |
-| `card/Z5APP.BIN`、`card/LUT/`、`card/SHUTTER/` | B113 预编译卡上模块、10 个起步 `.WL3` LUT 与 5 个测试快门音效 |
-| `src/firmware_hooks/` | 固件钩子源码（含 B65 宽区域 AF `wide_af_subject.S`、开源字库重排 `repack_fonts.py` 等） |
-| `src/card_module/` | 卡上模块核心源码（含 `lut/`、`soft_focus/`、`imenu/`、`skin_softening/` 等） |
-| `tools/lut_converter/` | 离线浏览器 `.cube` / `.3dl` / HaldCLUT → `.WL3` 转换工具 |
-| `tools/windows_packager/` | Windows 免安装自动安装器打包脚本与源码 |
-| `docs/` | [LUT 使用指南](docs/LUT_GUIDE.md)、[3D LUT 与取景预览](docs/LUT_ENGINE.md)、[柔光（白柔/黑柔）](docs/SOFT_FOCUS.md)、[人像美颜磨皮](docs/SKIN_SOFTENING.md)、[宽区域 AF 识别](docs/WIDE_AREA_AF.md)、[照片 i 菜单第 2 页与拨轮](docs/IMENU_PAGE2_DIAL.md)、[固件字库重排](docs/FONT_REPACK.md)、[B52→B113 总览](docs/NEW_FEATURES_B52_TO_B113.md)、[照片画幅](docs/PHOTO_ASPECT.md)、[胶片颗粒](docs/FILM_GRAIN.md)、[B 门定时](docs/TIMED_BULB.md)、[连拍提速](docs/BURST_SPEED.md)、[卡模块构建](docs/CARD_MODULE_BUILD.md) |
+| `patch.py`、`patch_data/` | 本机补丁器、132 处原字节核对的修改与追加代码清单、开源 Noto Sans SC 字形（不含尼康固件或原厂字库字节） |
+| `card/` | C140 预编译卡上模块、10 个起步 `.L84` LUT、5 个测试快门音效 |
+| `src/card_module/` | 卡上模块完整源码（可逐字节重建，见[构建说明](docs/CARD_MODULE_BUILD.md)） |
+| `src/z5mod-sdk/` | 构建用的 z5mod SDK（MIT，已按本项目修改） |
+| `src/firmware_hooks/` | 固件挂点源码（B65 宽区域 AF、字库重排等） |
+| `tools/pixel_shift_merge/` | 像素位移电脑合成工具源码与预编译程序 |
+| `tools/lut_converter/` | 离线 LUT 转换器（单个网页） |
+| `tools/windows_packager/` | Windows 免安装自动安装器源码 |
+| `docs/` | [B113→C140 实现说明](docs/NEW_FEATURES_B113_TO_C140.md)、[实况照片](docs/LIVE_PHOTO.md)、[像素位移](docs/PIXEL_SHIFT.md)、[L84 LUT](docs/LUT_L84.md)、[LUT 使用指南](docs/LUT_GUIDE.md)、[宽区域 AF](docs/WIDE_AREA_AF.md)、[B52→B113 实现说明](docs/NEW_FEATURES_B52_TO_B113.md)、PDF 说明（`docs/manual/`）及各功能说明 |
 
 ---
 
 ## 致谢与许可
 
-本项目代码以 MIT 许可发布，见 [LICENSE](LICENSE) 和 [NOTICE.md](NOTICE.md)。内置汉字字形来自 Google Noto Sans CJK SC（SIL OFL 1.1，见 `licenses/OFL-Noto-CJK.txt`）。
+本项目代码以 MIT 许可发布，见 [LICENSE](LICENSE) 和 [NOTICE.md](NOTICE.md)。内置汉字字形来自 Google Noto Sans CJK SC（SIL OFL 1.1，`licenses/OFL-Noto-CJK.txt`）。随包 LUT 1–9 号来自 NextZ5（MIT，`licenses/LUT-NextZ5-MIT.txt`）。`src/z5mod-sdk/` 来自 z5mod（MIT）。
 
-感谢 [z5mod](https://github.com/youyli03/z5mod)、[wonder-lantern-z30](https://github.com/WonderLantern/wonder-lantern-z30)、[WonderLantern-z6](https://github.com/WonderLantern/WonderLantern-z6) 与 [z7-qemu](https://github.com/WonderLantern/z7-qemu) / [z6-qemu](https://github.com/WonderLantern/z6-qemu) 的作者和贡献者。
+感谢 [z5mod](https://github.com/youyli03/z5mod)、[NextZ5](https://github.com/11ly322/nextz5-fw)、[wonder-lantern-z30](https://github.com/WonderLantern/wonder-lantern-z30)、[WonderLantern-z6](https://github.com/WonderLantern/WonderLantern-z6) 与 [z7-qemu](https://github.com/WonderLantern/z7-qemu) / [z6-qemu](https://github.com/WonderLantern/z6-qemu) 的作者和贡献者。

@@ -353,6 +353,9 @@ IMG_FN static u32 a43_pick(u32 sel)
         }
 #endif
         save_cfg(c);
+#ifdef IMENU_EXT
+        if (!(c->custom_state && ((custom_disp_state *)c->custom_state)->imenu_ext_quiet))
+#endif
         a43_entry_ok(0u, 0u, 0u, 0u);          /* show the page again with the new mark */
     }
     return 0;

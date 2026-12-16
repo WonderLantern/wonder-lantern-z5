@@ -67,8 +67,28 @@ typedef struct {
 #ifdef ASYNC_CLIP_LOAD
     volatile u32 clip_pending, clip_busy; /* B27: defer 1.WAV read from boot GUI callback to burst_task */
 #endif
+    u32 dx_none;                    /* C139: was dx4k_mem, always 0 (firmware: lp_mem follows at +0x15C) */
+#ifdef LIVE_PHOTO   /* C118: firmware (S56/S77 hooks) reads lp_mem at bt_t + 0x15C */
+    u32 lp_mem, lp_hdr;             /* S1: lp_t + menu hdr */
+    u32 lp_worker_fn;               /* S3: heap address of lp_worker_entry (CPU1 task) */
+    volatile u32 lp_rel_seq;        /* S1: incremented in release_cb */
+#endif
+#ifdef PXS_CAPTURE
+    u32 pxs_mem, pxs_cb, pxs_hdr;   /* C60: pxs_t + cb + menu hdr */
+    volatile u32 pxs_rel_seq;       /* C60: incremented in release_cb */
+    u32 pxs_job_fn;                 /* X16: heap address of pxs_job_entry (CPU1 jobs) */
+    u32 pxs_worker_fn;              /* X34: heap address of pxs_worker_entry (own CPU1 task) */
+#endif
+    u32 clip_old, clip_old_t;       /* C116 (audit N22): replaced shutter-sound buffer, freed 3 s later */
 } bt_t;
 #define BTP(c)        ((bt_t *)(c)->burst_viewall_off)
+#ifdef LIVE_PHOTO
+_Static_assert(__builtin_offsetof(bt_t, dx_none) == 0x158u && __builtin_offsetof(bt_t, lp_mem) == 0x15Cu,
+               "C118: S77 firmware reads lp_mem at bt_t + 0x15C");
+#endif
+#if defined(LIVE_PHOTO) && defined(PXS_CAPTURE)
+_Static_assert(__builtin_offsetof(bt_t, pxs_mem) == 0x16Cu, "C118: research/pixel-shift/ptp_read_pxs.py --bt-off 0x16C");
+#endif
 #endif
 
 #define SEQ_BOOT      2u
@@ -417,7 +437,7 @@ typedef struct {
     u8 date_stamp_style;          /* existing alignment padding, initialized on boot */
 #endif
 #ifdef B51_GROUP_MENU
-    u8 date_stamp_drive;
+    u8 date_stamp_drive;          /* 'A'/'B'; B82: bit 7 = burst hold-frame switch (cm_t is at the SDK size limit) */
 #endif
     u32 burst_removed, burst_tick;  /* holds this module took out of the blocking set; task passes */
     u32 burst_viewall_off;          /* times "view all in continuous mode" was switched off */
@@ -463,14 +483,45 @@ static u32 release_cb(u32 a0, u32 a1, u32 a2, u32 a3)
         if (u >= RAM_LO && u < RAM_HI && *(volatile u32 *)u == CM_MAGIC) {
             volatile cm_t *c = (volatile cm_t *)u;
             orig = c->orig;
+#ifdef LIVE_PHOTO
+            if (a0 == CODE_RELEASE && BTP(c)) BTP(c)->lp_rel_seq += 1u;
+#endif
+#ifdef PXS_CAPTURE
+            if (a0 == CODE_RELEASE && BTP(c)) BTP(c)->pxs_rel_seq += 1u;
+#endif
             /* A55: electronic (silent, byte 2) and mechanical shots have their own switch; the slot fires for both
              * (research/shutter-slots: 0x102042F4 calls it unconditionally). */
             if (a0 == CODE_RELEASE && c->len &&
                 (*(volatile u8 *)SILENT_BYTE == 2u ? c->on : c->snd_mech)) {
                 u32 s = *(volatile u32 *)Z5_ANCHOR_AUDIO;
                 if (s >= RAM_LO && s < RAM_HI && *(volatile u32 *)(s + 0x08u) == AUDIO_MAGIC) {
-                    *(volatile u32 *)(s + 0x48u) += 1u;     /* the play request */
-                    c->reqs += 1u;
+                    u32 play=1u;
+                    if (c->dg_buf) {
+                        volatile u32 *a=(volatile u32 *)(c->dg_buf+0x1BE00u);
+                        u32 now=*(volatile u32 *)CM_MS_CLOCK;
+                        u32 both=c->on && c->snd_mech;
+                        /* Encode zero as 1 to reserve zero for an unused guard. */
+                        u32 stamp=now ? now : 1u;
+                        u32 prev=__atomic_load_n(a+1,__ATOMIC_RELAXED);
+                        if (both) {
+                            if (prev && stamp-prev<75u) play=0u;
+                            else play=__atomic_compare_exchange_n(a+1,&prev,stamp,0,__ATOMIC_RELAXED,__ATOMIC_RELAXED);
+                        } else __atomic_store_n(a+1,0u,__ATOMIC_RELAXED);
+                        a[0]=0x30394453u; a[2]++; a[3]=now-a[4]; a[4]=now;
+                        a[5]=*(volatile u8 *)SILENT_BYTE; a[6]=both;
+                        if (!play) a[7]++;
+                        a[8]=*(volatile u32 *)(s+0x48u);
+                        u32 msgs89=*(volatile u32 *)(s+0x2cu);
+                        if (msgs89>=RAM_LO && msgs89<RAM_HI-0x240u) {
+                            a[9]=*(volatile u32 *)(msgs89+0x160u);
+                            a[10]=*(volatile u32 *)(msgs89+0x1c0u);
+                            a[11]=*(volatile u32 *)(s+0x4cu);
+                        }
+                    }
+                    if (play) {
+                        *(volatile u32 *)(s+0x48u)+=1u;
+                        c->reqs+=1u;
+                    }
                 }
             }
         }
@@ -542,11 +593,27 @@ IMG_FN static void set_label(cm_t *c, u32 row)
 }
 
 /* Extension menu labels in the camera's language (see CM_HANS). */
+#ifdef PXS_CAPTURE
+IMG_FN static void pxs_entry_label(cm_t *c);
+#endif
+#ifdef LIVE_PHOTO
+IMG_FN static void lp_entry_label(cm_t *c);
+IMG_FN static void lp_vui_toast(cm_t *c);
+IMG_FN static u32 lp_vui_suppress(cm_t *c, u32 kind, u32 *r);
+IMG_FN static u32 lp_blocks_pxs(cm_t *c);       /* C115 */
+IMG_FN static u32 pxs_blocks_lp(cm_t *c);       /* C115 */
+#endif
 IMG_FN static void refresh_labels(cm_t *c)
 {
     u32 hans = CM_HANS;
     u32 kind = hans ? F_UTF16 : F_ASCII;
     c->hans = hans;
+#ifdef LIVE_PHOTO
+    lp_entry_label(c);
+#endif
+#ifdef PXS_CAPTURE
+    pxs_entry_label(c);
+#endif
     if (c->entry_row) {
         volatile u32 *r = (volatile u32 *)c->entry_row;
         r[4] = (r[4] & ~(F_ASCII | F_UTF16)) | kind;
@@ -572,7 +639,7 @@ IMG_FN static void zero_words(u32 *p, u32 words)
 #define DG_SEQ_OFF 0xBCu               /* record sequence number (cycling records, 2026-11-14) */
 #define DG_EV_OFF  0x1000u
 #define DG_EV_SIZE 48u
-#define DG_TE_OFF  (DG_SIZE - 0x1000u)  /* group 92: touch events, 256 x 16 bytes, count at 0xDF8 */
+#define DG_TE_OFF  (DG_SIZE + 0x10200u)  /* group 92: touch events, 256 x 16 bytes, count at 0xDF8 */
 #define DG_WL_OFF  (DG_SIZE - 0x3000u)  /* group 95: wide watch log, 512 x 16 bytes, count at 0xDF4 */
 #define DG_KR_OFF  (DG_WL_OFF - 0x2000u)  /* group 106: key/touch ring, 128 x 64 bytes, count at 0xDF0 */
 #define DG_EV_CAP  ((DG_KR_OFF - DG_EV_OFF) / DG_EV_SIZE)
@@ -581,7 +648,17 @@ IMG_FN static void zero_words(u32 *p, u32 words)
 #error JPEG_A42 requires JPEG_LOG and its own diagnostic layout
 #endif
 #undef DG_EV_CAP
+#if defined(SKIN_F7)
+#define DG_EV_CAP ((0x04000u - DG_EV_OFF) / DG_EV_SIZE)   /* F7: 0x08000 64 KiB scratch, 0x18000 log, then F2/F1 */
+#elif defined(SKIN_F5)
+#define DG_EV_CAP ((0x14000u - DG_EV_OFF) / DG_EV_SIZE)   /* F5: 0x14000 scratch, 0x18000 log, then F2/F1 */
+#elif defined(SKIN_F2)
+#define DG_EV_CAP ((0x1C000u - DG_EV_OFF) / DG_EV_SIZE)   /* F2: 0x1C000 latch ring, then the F1 rings */
+#elif defined(SKIN_F1)
+#define DG_EV_CAP ((0x1E000u - DG_EV_OFF) / DG_EV_SIZE)   /* F1: 0x1E000..0x33000 hold the skin capture rings */
+#else
 #define DG_EV_CAP ((0x33000u - DG_EV_OFF) / DG_EV_SIZE)
+#endif
 #endif
 #ifdef JPEG_A44
 #include "a44_strength.inc"
@@ -687,12 +764,18 @@ IMG_FN static void save_cfg(cm_t *c)
 #include "b23_periph.inc"      /* B23 readout: peripheral ID / status registers (abort-protected) -> DIAG 0x8000 */
 #endif
 #endif
+#ifdef LIVE_PHOTO
+IMG_FN static void lp_diag(cm_t *c, u32 *b);     /* S1: livephoto.inc */
+#endif
+#ifdef PXS_CAPTURE
+IMG_FN static void pxs_diag(cm_t *c, u32 *b);    /* C60: pxs_capture.inc */
+#endif
 IMG_FN static void diag_write(cm_t *c)
 {
     u32 f[16], out = 0u, i, n;
     u32 *b = (u32 *)c->dg_buf;
     if (!b) { c->dg_res = 4u; return; }
-    b[0] = DG_MAGIC; b[1] = 1u; b[2] = sizeof(cm_t); b[3] = c->dg_i; b[4] = c->dg_n;
+    b[0] = DG_MAGIC; b[1] = 1u; b[2] = sizeof(cm_t)<0xA00u ? sizeof(cm_t) : 0xA00u; b[3] = c->dg_i; b[4] = c->dg_n;
     b[5] = *(volatile u32 *)CM_MS_CLOCK; b[6] = c->dg_writes + 1u; b[7] = DG_EV_OFF; b[8] = DG_EV_SIZE;
     b[9] = DG_EV_CAP; b[10] = 0x200u; b[11] = 0xC00u; b[12] = 0xD00u;
     n = sizeof(cm_t) < 0xA00u ? sizeof(cm_t) : 0xA00u;
@@ -762,6 +845,12 @@ IMG_FN static void diag_write(cm_t *c)
         q[20] = c->vui_cp[4]; q[21] = c->vui_cp[5];   /* group 118, 0xCF0: third drag copy */
         q[22] = c->vui_wk_st; q[23] = c->vui_dr_n;    /* 0xCF8: repaint counters, module drag pastes */
     }
+#ifdef LIVE_PHOTO
+    lp_diag(c, b);
+#endif
+#ifdef PXS_CAPTURE
+    pxs_diag(c, b);
+#endif
     {   /* the card driver reads RAM: write the cached lines back first (third capture: header lost) */
         u32 a = (u32)b, e = (u32)b + DG_SIZE;
         for (a &= ~31u; a < e; a += 32u) __asm__ volatile ("mcr p15, 0, %0, c7, c10, 1" :: "r"(a) : "memory");
@@ -828,9 +917,9 @@ IMG_FN static void diag_write(cm_t *c)
 #ifdef B22_SYSMAP
     {   /* B22: system map (b22_sysmap.inc), after the file is open like B6; then clean the record to memory */
         u32 a;
-        b22_snapshot(b);
+        /* No raw snapshots in summary mode. */
 #ifdef B23_PERIPH
-        b23_snapshot(b);
+        /* No peripheral probe in summary mode. */
 #endif
         for (a = (u32)b & ~31u; a < (u32)b + DG_SIZE; a += 32u) __asm__ volatile ("mcr p15, 0, %0, c7, c10, 1" :: "r"(a) : "memory");
         __asm__ volatile ("dsb sy" ::: "memory");
@@ -853,9 +942,21 @@ IMG_FN static void diag_write(cm_t *c)
 #endif
     {   /* group 107: 512 bytes per call, the largest transfer the FS accepts (SDK fs.c) */
         u32 off, got;
+        /* Export only scalar counters. Never write the live arena to the card. */
+        u32 *safe=(u32 *)(c->dg_buf+DG_SIZE+0x10000u);
+        zero_words(safe,128u);
+        safe[0]=0x3139445au; safe[1]=1u; safe[2]=c->reqs; safe[3]=c->save_err;
+        safe[4]=b[0x1a030u/4u]; safe[5]=b[0x1a034u/4u]; safe[6]=b[0x1a038u/4u];
+        safe[7]=b[0x1bda0u/4u]; safe[8]=b[0x1be1cu/4u];
         for (off = 0; off < DG_SIZE; off += 512u) {
+            if (off==512u) zero_words(safe,128u);
+            if (off<=512u) {
+                for (u32 a=(u32)safe & ~31u;a<(u32)safe+512u;a+=32u)
+                    __asm__ volatile ("mcr p15, 0, %0, c7, c10, 1"::"r"(a):"memory");
+                __asm__ volatile ("dsb sy":::"memory");
+            }
             got = 0u;
-            FW(write_fn, FW_WRITE)(f[2], (const u8 *)b + off, 512u, &got);
+            FW(write_fn, FW_WRITE)(f[2], (const u8 *)safe, 512u, &got);
             if (got != 512u) break;
             out += got;
         }
@@ -878,7 +979,8 @@ IMG_FN static u32 audio_swap(u32 buf, u32 len)
     u32 msgs = *(volatile u32 *)(s + 0x2Cu);
     for (u32 i = 3u; i <= 4u; i++) {                       /* the two buffer messages */
         volatile u32 *d = (volatile u32 *)(msgs + i * 0x60u + 0x40u);
-        d[0] = buf;
+        /* Keep both descriptors, but queue the clip only once. */
+        d[0] = i==4u ? buf : buf+len;
         d[1] = len;
     }
     *(volatile u32 *)(s + 0x28u) = buf;
@@ -887,7 +989,15 @@ IMG_FN static u32 audio_swap(u32 buf, u32 len)
     volatile u32 *media = (volatile u32 *)MEDIA_STATE;
     media[2] = len;
     media[3] = len;
-    if (old >= RAM_LO && old < RAM_HI && old != buf) FW(free_fn, FW_FREE)((void *)old);
+    if (old >= RAM_LO && old < RAM_HI && old != buf) {
+        cm_t *cc = cm_get();                /* C116: the audio task may still hold it: free it later */
+        bt_t *bt = cc ? BTP(cc) : 0;
+        if (bt) {
+            u32 prev = __atomic_exchange_n(&bt->clip_old, old, __ATOMIC_ACQ_REL);
+            bt->clip_old_t = *(volatile u32 *)CM_MS_CLOCK;
+            if (prev && prev != buf) FW(free_fn, FW_FREE)((void *)prev);
+        } else FW(free_fn, FW_FREE)((void *)old);
+    }
     return 0u;
 }
 
@@ -897,7 +1007,7 @@ IMG_FN static u32 rd32(const u8 *p)
 }
 
 /* Load A:\SHUTTER\<type>.WAV, scale it to the volume and hand it to the audio
- * task in a buffer of four times its length (silence after the clip, as
+ * task in a buffer of five times its length (silence after the clip, as
  * z5_audio_init builds it). Returns 0 or an ERR_ code; c->len follows. */
 #ifdef LOAD_CLIP_FIX
 /* B20 (2026-11-27): -Os turned the volume -> gain chain below into a .rodata table (CSWTCH) outside the heap image,
@@ -921,7 +1031,11 @@ CLIP_FN static u32 load_clip(cm_t *c)
     c->wav_path[11] = (char)('0' + c->type);
     FW(bind_fn, FW_BIND)(f, c->wav_path);
     if ((u32)FW(open_fn, FW_OPEN)(f, 0, 0) != FS_OPEN_OK) { c->len = 0; return ERR_NOFILE; }
-    FW(readat_fn, FW_READAT)(f, h, 0, sizeof(h));
+    u32 wav_size=0u;
+    if (FW(seek_fn, FW_SEEK)(f[2],0u,2u,&wav_size)!=1 || wav_size<44u ||
+        FW(readat_fn, FW_READAT)(f,h,0,sizeof(h))!=1) {
+        FW(close_fn,FW_CLOSE)(f); c->len=0; return ERR_FORMAT;
+    }
     u32 dlen = rd32(h + 40);
     if (rd32(h) != 0x46464952u || rd32(h + 8) != 0x45564157u ||      /* RIFF, WAVE */
         rd32(h + 12) != 0x20746D66u || rd32(h + 36) != 0x61746164u || /* fmt , data */
@@ -931,13 +1045,14 @@ CLIP_FN static u32 load_clip(cm_t *c)
         c->len = 0;
         return ERR_FORMAT;
     }
+    if (dlen>wav_size-44u) { FW(close_fn,FW_CLOSE)(f); c->len=0; return ERR_FORMAT; }
     if (dlen > WAV_CAP) dlen = WAV_CAP;
     dlen &= ~3u;
     if (dlen < WAV_MIN) { FW(close_fn, FW_CLOSE)(f); c->len = 0; return ERR_FORMAT; }
     /* Never allocate with a file open: z5mod docs/loader.md records that the file and
      * memory services busy at once froze an earlier loader. Close, allocate, reopen. */
     FW(close_fn, FW_CLOSE)(f);
-    u8 *buf = (u8 *)FW(alloc_fn, FW_ALLOC)(dlen * 4u, 0);
+    u8 *buf = (u8 *)FW(alloc_fn, FW_ALLOC)(dlen * 5u, 0);
     if (!buf) return ERR_MEM;
     zero_words(f, 16);
     FW(bind_fn, FW_BIND)(f, c->wav_path);
@@ -949,7 +1064,9 @@ CLIP_FN static u32 load_clip(cm_t *c)
     for (u32 off = 0; off < dlen; off += CHUNK) {
         u32 n = dlen - off;
         if (n > CHUNK) n = CHUNK;
-        FW(readat_fn, FW_READAT)(f, buf + off, 44u + off, n);
+        if (FW(readat_fn, FW_READAT)(f,buf+off,44u+off,n)!=1) {
+            FW(close_fn,FW_CLOSE)(f); FW(free_fn,FW_FREE)(buf); c->len=0; return ERR_FORMAT;
+        }
     }
     FW(close_fn, FW_CLOSE)(f);
     /* Volume 1-5: about -12, -8, -5, -2.5 and 0 dB. */
@@ -958,7 +1075,7 @@ CLIP_FN static u32 load_clip(cm_t *c)
         s16 *pcm = (s16 *)buf;
         for (u32 i = 0; i < dlen / 2u; i++) pcm[i] = (s16)(((s32)pcm[i] * gain) >> 8);
     }
-    zero_words((u32 *)(buf + dlen), (dlen * 3u) / 4u);
+    zero_words((u32 *)(buf + dlen), (dlen * 4u) / 4u);
     if (audio_swap((u32)buf, dlen)) {
         FW(free_fn, FW_FREE)(buf);
         return ERR_AUDIO;
@@ -991,8 +1108,8 @@ IMG_FN static void cfg_defaults(cm_t *c)
     c->custom_flags = CUSTOM_DEFAULT_FLAGS;
     c->custom_control = 0u;
     c->snd_mech = 0u;                          /* A55: mechanical shots stay quiet unless switched on */
-    c->on = 1u; c->type = 1u; c->vol = 5u; c->grid = STYLE_STOCK; c->zebra = 0u; c->vui = 0u; c->focal_on = 1u;
-    c->bat_on = 1u; c->touch_on = 1u;
+    c->on = 0u; c->type = 1u; c->vol = 5u; c->grid = STYLE_STOCK; c->zebra = 0u; c->vui = 0u; c->focal_on = 0u;
+    c->bat_on = 0u; c->touch_on = 0u;          /* C139: all extensions off until the user switches them on */
 #ifdef BOOT_ANIM_MENU
     if (BTP(c)) BTP(c)->boot_anim_on = 1u;
 #endif
@@ -1638,37 +1755,13 @@ IMG_FN static void dg_name(char *p, u32 shutter, u32 i)
 /* Group 116/117: the record goes to the first DIAGnn.BIN that does not hold one yet: A:\Z5LOG first, then
    A:\SHUTTER (group 116 cards); a folder whose DIAG01.BIN is missing is skipped. Without numbered files, the old
    A:\SHUTTER\DIAG.BIN. */
+#if defined(VUI_DIAG_AUTOWRITE) || defined(VUI_DIAG_RAMDUMP) || defined(AF_RAMDUMP) || defined(B6_LVSNAP)
+#error Incompatible C69 diagnostic layout or bypass
+#endif
+IMG_FN static u32 c69_card_ok(cm_t *c);
 IMG_FN static void diag_save(cm_t *c)
 {
-    u32 f[16], w0, i, s;
-    char *p = c->dg_path;
-    for (s = 0u; s < 2u; s++) {
-        u32 empty = 0u, oldest = 0u, low = 0xFFFFFFFFu, high = 0u, seq;
-        for (i = 1u; i <= DG_FILES; i++) {
-            dg_name(p, s, i);
-            zero_words(f, 16);
-            FW(bind_fn, FW_BIND)(f, p);
-            if ((u32)FW(open_fn, FW_OPEN)(f, 0, 0) != FS_OPEN_OK) break;
-            w0 = 0u; seq = 0u;
-            FW(readat_fn, FW_READAT)(f, &w0, 0, 4u);
-            FW(readat_fn, FW_READAT)(f, &seq, DG_SEQ_OFF, 4u);
-            FW(close_fn, FW_CLOSE)(f);
-            if (w0 != DG_MAGIC) { if (!empty) empty = i; continue; }
-            if (seq < low) { low = seq; oldest = i; }
-            if (seq > high) high = seq;
-        }
-        if (i > 1u) {                          /* this folder has numbered files: first empty one, else the oldest */
-            u32 k = empty ? empty : oldest;
-            dg_name(p, s, k);
-            if (c->dg_buf) ((u32 *)c->dg_buf)[DG_SEQ_OFF / 4u] = high + 1u;
-            diag_write(c);
-            c->dg_ix = c->dg_res ? 0xFEu : k;
-            return;
-        }
-    }
-    dg_name(p, 1u, 0u);                        /* no numbered files on this card: the old single file */
-    diag_write(c);
-    c->dg_ix = c->dg_res ? 0xFEu : 0x80u;
+    (void)c; /* C70: never enumerate, open or write DIAG files. */
 }
 
 #if defined(BULB_TIMER_MS) && !defined(BULB_MENU)
@@ -1682,6 +1775,7 @@ IMG_FN static u32 save_ok(u32 a0, u32 a1, u32 a2, u32 a3)
     cm_t *c = cm_get();
     (void)a0; (void)a1; (void)a2; (void)a3;
     if (!c) return 0;
+    if (!c69_card_ok(c)) return 0u;
     diag_save(c);
 #ifdef B5_RAMDUMP
     if (c->dg_res == 0u) b5_request(c);       /* B5: the module task writes the RAM image next */
@@ -1839,6 +1933,9 @@ IMG_FN static u32 sound_entry_ok(u32 a0, u32 a1, u32 a2, u32 a3)
 #endif
 #ifdef B51_GROUP_MENU
 #include "b51_menu.inc"
+#ifdef IMAGE_FX_MENU
+#include "gfx_menu.inc"
+#endif
 #endif
 #ifdef BOOT_ANIM_MENU
 IMG_FN static void boot_anim_label(cm_t *c)
@@ -1942,18 +2039,45 @@ IMG_FN static void hub_labels(cm_t *c)
 #ifdef B21_PROBE
 #include "b21_probe.inc"      /* B21 readout: CPU / cache / timer / FPU ID and micro-benchmarks -> DIAG 0x37D40 */
 #endif
+#include "dxoff139.inc"     /* C139: no 4K DX; firmware kinds 60-71 return at once */
+#ifdef PXS_CAPTURE
+#include "pxs_capture.inc"  /* C60: X5 real Pixel Shift capture + menu */
+#endif
+#ifdef LIVE_PHOTO
+#include "livephoto.inc"    /* S1: Smartphone-style Live Photo */
+#endif
 #include "burst_speed.inc"  /* image code: must stay before Z5_IMAGE_END */
+#ifdef IMENU_EXT
+#include "imenu_cells_ids.h"
+#endif
 #include "vui_card.inc"   /* research/vertical-ui/vui_card.inc in the development tree */
 
 /* GUI-only recovery, after the retained image and menu state exist. No new
  * task writes live settings while the GUI is editing them. */
-IMG_FN static u32 cfg_ready(cm_t *c)
+/* C140: no MENU.DAT (fresh card): create it with every extension off. Mode 0x101 never truncates; nothing is written
+ * unless the file is empty. Only after a key press in our menus. */
+IMG_FN __attribute__((noinline)) static void cfg_create(cm_t *c)
+{
+    u32 f[16], data[2], length = ~0u, position = ~0u, out = 0u;
+    zero_words(f, 16);
+    FW(bind_fn, FW_BIND)(f, c->cfg_path);
+    if ((u32)FW(open_fn, FW_OPEN)(f, B51_OPEN_NEW, 0u) != FS_OPEN_OK) return;
+    data[0] = CFG_MAGIC;
+    data[1] = 0x70050100u;                     /* type 1, volume 5; bits 28-30: focal length, battery, touch off */
+    if (FW(seek_fn, FW_SEEK)(f[2], 0u, 2u, &length) == 1 && length == 0u &&
+        FW(seek_fn, FW_SEEK)(f[2], 0u, 0u, &position) == 1 && position == 0u)
+        FW(write_fn, FW_WRITE)(f[2], data, sizeof(data), &out);
+    FW(close_fn, FW_CLOSE)(f);
+}
+
+IMG_FN static u32 cfg_ready2(cm_t *c, u32 create)
 {
     custom_disp_state *s = (custom_disp_state *)c->custom_state;
     if (s && s->cfg_busy) return 0u;
     if (!c->cfg_state) return 1u;
     if (s && !__sync_bool_compare_and_swap(&s->cfg_busy, 0u, 1u)) return 0u;
     u32 state = cfg_load(c);
+    if (create && (state == 1u || state == 2u)) { cfg_create(c); state = cfg_load(c); }
     if (!state) {
         c->err = load_clip(c);
         c->reload = 0u;
@@ -1970,6 +2094,8 @@ IMG_FN static u32 cfg_ready(cm_t *c)
     return !state;
 }
 
+IMG_FN static u32 cfg_ready(cm_t *c) { return cfg_ready2(c, 1u); }
+
 IMG_FN static void cfg_retry(cm_t *c)
 {
     if (!c->cfg_state || c->phase != PH_DONE || !c->custom_state) return;
@@ -1977,7 +2103,7 @@ IMG_FN static void cfg_retry(cm_t *c)
     u32 now = *(volatile u32 *)CM_MS_CLOCK;
     if (s->cfg_busy || now - s->cfg_ms < 500u) return;
     s->cfg_ms = now;
-    cfg_ready(c);
+    cfg_ready2(c, 0u);
 }
 
 /* Grid rows: choose the style, then let the stock "On" handler turn the grid on. */
@@ -2034,9 +2160,9 @@ static void init_strings(cm_t *c)
 #ifdef VUI_DIAG_FOCUS
     copy_str(c->dg_path, sizeof(c->dg_path), "A:\\SHUTTER\\DIAG.BIN");   /* group 116: diag_save names DIAGnn.BIN */
     if (!c->dg_buf) {                          /* 64 KiB ring for the draw-call recorder */
-        u32 *b = (u32 *)FW(alloc_fn, FW_ALLOC)(DG_SIZE, 0);
+        u32 *b = (u32 *)FW(alloc_fn, FW_ALLOC)(DG_SIZE + 0x11220u, 0);
         if (b) {
-            for (u32 i = 0; i < DG_SIZE / 4u; ++i) b[i] = 0u;
+            for (u32 i = 0; i < (DG_SIZE + 0x11220u) / 4u; ++i) b[i] = 0u;
 #if defined(JPEG_A44)
             u8 *data = FW(alloc_fn, FW_ALLOC)(2u * A44_DATA_BYTES, 0);
             u8 *work = data ? FW(alloc_fn, FW_ALLOC)(A44_WORK_BYTES, 0) : 0;
@@ -2286,6 +2412,14 @@ static u32 install_touch_page(cm_t *c, u32 *title, u32 first_map)
 #endif
 #ifdef B51_GROUP_MENU
 #include "b51_menu_install.inc"
+#ifdef IMENU_P2
+#include "imenu_tables.inc"
+#include "imenu_install.inc"
+#ifdef IMENU_EXT
+#include "imenu_cells_data.inc"
+#include "imenu_ext_install.inc"
+#endif
+#endif
 #endif
 
 /* Group 116: the hub view: one row per feature, each opening its view. Rows shaped like the owned page's. */
@@ -2476,6 +2610,12 @@ static u32 install_menu(cm_t *c)
     ohdr[3] = (u32)own; ohdr[4] = (u32)odisp; ohdr[5] = (SND_ROWS << 16) | SND_ROWS; ohdr[6] = th[6];
     c->own_hdr = (u32)ohdr;
     c->title_slot = TITLE_SLOT;
+#ifndef CM_SKIP_PAGE
+        u32 *ready_cb91 = (u32 *)z5_alloc(PAGE_CB_WORDS * 4u, 0);
+        if (!ready_cb91) return 22u;
+        copy_words(ready_cb91, (const u32 *)PAGE_CB, PAGE_CB_WORDS);
+        if (ready_cb91[0] != (PAGE_CB_INIT | 1u)) return 23u;
+#endif
     if (c->fx) c->zebra_install = install_zebra_page(c, title, first_map);
     if (vui_ok) c->vui_install = install_vui_page(c, title, first_map);
     if (vui_ok && install_focal_page(c, title, first_map) != 1u) c->focal_hdr = 0u;
@@ -2501,10 +2641,7 @@ static u32 install_menu(cm_t *c)
     page[0] = (OWN_INDEX << 16) | 2u;
     page[1] = PAGE_PARENT;
     {
-        u32 *cb = (u32 *)z5_alloc(PAGE_CB_WORDS * 4u, 0);
-        if (!cb) return 22u;
-        copy_words(cb, (const u32 *)PAGE_CB, PAGE_CB_WORDS);
-        if (cb[0] != (PAGE_CB_INIT | 1u)) return 23u;
+        u32 *cb=ready_cb91;
         cb[0] = img_addr(c, title_cb);
         page[4] = (u32)cb;
     }
@@ -2744,6 +2881,18 @@ static void first_run(cm_t *c)
         }
     }
     c->date_stamp_style = stamp ? (u8)stamp : (2u | STAMP_DISABLED);
+#ifdef B82_HOLD
+    /* Same card as the stamp settings (the menu saves there); default off. */
+    if (b82_read_hold(c->date_stamp_drive == 'B' ? "B:\\SHUTTER\\Z5HOLD.CFG" : "A:\\SHUTTER\\Z5HOLD.CFG") == 2u)
+        c->date_stamp_drive |= B82_HOLD_ON;
+#endif
+#ifdef SKIN_F5
+    {
+        u32 skin = f5_read_skin((c->date_stamp_drive & F5_DRIVE_MASK) == 'B' ? "B:\\SHUTTER\\Z5SKIN.CFG"
+                                                                           : "A:\\SHUTTER\\Z5SKIN.CFG");
+        if (skin >= 2u) c->date_stamp_drive |= (u8)((skin - 1u) << F5_LEVEL_SHIFT);
+    }
+#endif
 #elif defined(B50_DATE_STAMP)
     c->date_stamp_style = stamp_load_config("A:\\SHUTTER\\Z5STAMP.CFG");
     if (!c->date_stamp_style) c->date_stamp_style = stamp_load_config("B:\\SHUTTER\\Z5STAMP.CFG");
@@ -2757,6 +2906,14 @@ static void first_run(cm_t *c)
     c->phase = PH_IMAGE;
     c->image = (u32)z5_img_copy(release_cb, release_cb_end) & ~1u;
     if (!c->image) { c->install = 17u; return; }
+#ifdef LIVE_PHOTO
+    if (BTP(c)) BTP(c)->lp_worker_fn = img_addr(c, lp_worker_entry);
+#endif
+#ifdef PXS_CAPTURE
+    if (BTP(c)) BTP(c)->pxs_cb = img_addr(c, pxs_read_complete);
+    if (BTP(c)) BTP(c)->pxs_job_fn = img_addr(c, pxs_job_entry);
+    if (BTP(c)) BTP(c)->pxs_worker_fn = img_addr(c, pxs_worker_entry);
+#endif
     c->phase = PH_AUDIO;
     u8 *silent = (u8 *)z5_alloc(SILENT_LEN, 0);
     if (silent) {
@@ -2764,7 +2921,7 @@ static void first_run(cm_t *c)
 #if defined(ASYNC_CLIP_LOAD) && defined(BULB_MENU)
         if (z5_audio_init(silent, SILENT_LEN) == 0) {
             c->err = 0;
-            if (BTP(c) && c->on) BTP(c)->clip_pending = 1u;
+            if (BTP(c) && (c->on || c->snd_mech)) BTP(c)->clip_pending = 1u;
         }
 #elif !defined(CM_SKIP_CLIP)
         if (z5_audio_init(silent, SILENT_LEN) == 0) c->err = load_clip(c);
@@ -2783,6 +2940,12 @@ static void first_run(cm_t *c)
     install_fx43(c);                           /* A69: 4:3 tables ready; the saved choice applied */
 #endif
     c->install = install_menu(c);
+#ifdef IMENU_P2
+    if (c->vui_install == 1u) imenu_install(c);
+#ifdef IMENU_EXT
+    if (c->vui_install == 1u) imenu_ext_install(c);
+#endif
+#endif
     if (c->vui_install == 1u) { vui_label(c); focal_label(c); c->vui_fn = img_addr(c, VUI_ENTRY); }
     hub_labels(c);                             /* group 116 */
 #ifdef ASPECT43_ROW

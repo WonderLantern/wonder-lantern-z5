@@ -1,94 +1,44 @@
 # Z5 机内 3D LUT 与 100 种预设库使用指南 / In-Camera 3D LUT Guide
 
-适用于 **Z5 Extensions B113 及以上版本**（固件 B108 + 卡上模块 B113）。支持在相机内直接对 JPEG 和 NEF 内嵌预览套用 17×17×17 3D LUT，并在实时取景（Live View）中实时预览色彩倾向（B108 MIPU 拟合预览）。
+适用于 **C140 及以上版本**（固件 C125 + 卡上模块 C140）。相机在 JPEG 生成时直接查表套用 LUT（NEF 原始数据不变），取景画面实时预览近似效果。格式与实现原理见 [LUT_L84.md](LUT_L84.md)。
 
----
+> 从 B113 升级：C140 改用 `.L84` 格式，槽位从 10 个增加到 16 个。旧的 `.WL3` 仍能读，但建议换成新文件。
 
-## 1. 预设包下载（100 种预设，独立下载）
+## 1. 随包预设与 100 种预设库
 
-自动化安装器生成的 `card/LUT/` 中已经自带 **10 个精选起步预设**（`1.WL3` ～ `10.WL3`），刷完即可直接使用。
+- 安装器输出的 `LUT\` 文件夹已有 10 个起步预设 `1.L84` ～ `10.L84`（按新取景算法重新拟合）。
+- 发布页单独提供 **`Z5-LUT-100-L84.zip`**：100 种预设（文件名如 `001-FILM.L84`），附离线预览网页 `index.html`（中英文名称，按住样片对比原图）。1–9 号来自 NextZ5（MIT），31–100 号改编自 RawTherapee Film Simulation Collection（CC BY-SA 4.0），许可文件都在压缩包里；分享时请遵守相应许可。
 
-如果需要全部 **100 种预设**（含胶片负片、反转片、黑白、拍立得、电影感、人像、清新、复古等分类，附离线 HTML 预览图库，5 组 CC0 公共领域样片，按住预览图可对比原图），请在 [GitHub Releases](https://github.com/WonderLantern/wonder-lantern-z5/releases/latest) 单独下载：
+## 2. 放到存储卡上（8.3 短文件名）
 
-| 压缩包 | 文件命名方式 | 适用人群 |
-| --- | --- | --- |
-| **`Z5-LUT-100-ZH.zip`** | 中文命名（如 `001-经典胶片.WL3` ～ `100-暖高光.WL3`） | 中文用户（附中文 `index.html` 与 `使用说明.txt`） |
-| **`Z5-LUT-100-EN.zip`** | 英文命名（如 `001-FILM.WL3` ～ `100-WARM-HIGHLIGHT.WL3`） | 英文用户（附英文 `index.html` 与 `README.txt`） |
-
-> 解压后双击打开 `index.html`，可在浏览器中按分类和样片筛选浏览全部 100 种效果，**按住任意样片即可瞬间对比原图**。
-
----
-
-## 2. 如何放到存储卡上（重要：8.3 短文件名规则）
-
-相机存储卡一次最多存放 **10 个** LUT 预设，按以下步骤操作：
-
-1. 在存储卡（**卡槽 1**）根目录找到或新建 `LUT` 文件夹：
+1. 在卡槽 1 存储卡根目录打开或新建 `LUT` 文件夹。
+2. 放入最多 16 个 `.L84` 文件，并改名为 `1.L84` ～ `16.L84`：
    ```text
-   存储卡根目录/
-   ├─ Z5APP.BIN
-   ├─ SHUTTER/
-   ├─ Z5LOG/
-   └─ LUT/
-      ├─ 1.WL3
-      ├─ 2.WL3
-      ├─ 3.WL3
-      ...
-      └─ 10.WL3
+   A:\LUT\1.L84
+   A:\LUT\2.L84
+   ...
+   A:\LUT\16.L84
    ```
-2. 从 `Z5-LUT-100-ZH.zip`（或 `EN.zip`）的 `files/` 目录中挑选最多 10 个喜欢的 `.WL3` 文件，复制到存储卡的 `LUT` 文件夹中。
-3. **必须重命名为 `1.WL3` 到 `10.WL3`**（例如 `1.WL3`、`2.WL3`、`3.WL3` …… `10.WL3`）：
-   - **为什么必须改名？** 相机底层文件系统接口仅支持 **8.3 短文件名**（文件名不超过 8 个 ASCII 字符、扩展名固定 3 个字符 `.WL3`）。如果直接把 `001-经典胶片.WL3` 或长英文名拷到卡上，相机无法读取。
-   - **改名后菜单里会显示数字吗？不会！** 每个 `.WL3` 文件头内部都已嵌入了**中英文风格名称**和 **160×120 缩略图**。改成 `1.WL3`～`10.WL3` 后，相机菜单里依然会正确显示「经典胶片 / FILM」等名称与缩略图。
-   - 不必放满 10 个，放 1～10 个任意数量均可，建议从 `1.WL3` 开始连续编号。
+   相机只认 8.3 短文件名。风格名称存在文件里，改名后菜单仍显示「经典胶片」等名称。
+3. 每个 `.L84` 约 4 MiB。切换 LUT 时相机读一次（约零点几秒），拍照时不再读卡。
+
+## 3. 在相机上使用
+
+- 入口：设定菜单 → 扩展功能 → 图像效果 → LUT；或照片 i 菜单第 2 页的 LUT 格（后拨轮选风格、前拨轮调强度）。
+- 建议把原厂「设定优化校准」设为标准（SD）或中性（NL），避免叠加过度。
+- 取景预览是原厂取景参数的近似，与成片会有差别，以成片为准。
+
+## 4. 导入自己的 LUT
+
+打开安装器输出目录里的 `Z5-LUT转换器.html`（英文版为 `Z5-LUT-Converter.html`），全程离线，推荐新版 Chrome 或 Edge：
+1. 拖入适用于普通照片的 sRGB / Rec.709 LUT：`.cube`、`.3dl`、HaldCLUT PNG，也可以导入旧的 `.WL3` / `.WL3L`；一次最多 16 个；
+2. 可修改中英文菜单名和卡上编号（1–16）；按住预览图看原图。预览照片会嵌入导出文件作为菜单缩略图，分享前请确认照片和 LUT 的使用许可；
+3. 单个下载放进卡上 `LUT\`；批量下载为 ZIP，解压后把里面的 `LUT` 文件夹合并到卡根目录。同名文件会替换原预设，想保留随包 10 款可从 11 号开始。浏览器若给文件名加了括号，请改回 `1.L84` ～ `16.L84`。
+
+转换器同时生成四档取景预览拟合参数，写在文件头里。
 
 ---
 
-## 3. 在相机内使用 LUT
+## English summary
 
-### 方式一：设定菜单（查看缩略图 + 选择预设）
-
-- 进入 **设定菜单 → 扩展功能 → 图像效果 → LUT**
-- 可看到卡上最多 10 个预设的名称和缩略图预览，支持调节：
-  - **预设**：关闭 / 1～10 号 LUT
-  - **强度**：0% ～ 100%（与原图线性混合）
-  - **实时取景预览**：B108 固件支持在取景画面中通过 MIPU 硬件矩阵与曲线拟合实时预览 LUT 色彩效果。
-
-### 方式二：照片 i 菜单第 2 页快速切换（推荐）
-
-- 在照片拍摄界面按 **i 键**，切到 **照片 i 菜单第 2 页**（或先在自定义设定 `f1` 中将「LUT」放入 i 菜单）。
-- 选中「LUT」格后直接转动前后拨轮即可快速切换强度与风格（B113 新增双排原厂样式拨轮条，待实机最终确认 `camera_verified: false`）。
-
-### 拍摄建议：避免与原厂优化校准叠加冲突
-
-机内 LUT 是作用在原厂出图管线之后的。如果同时开启了高饱和、高反差或创意优化校准（如「鲜艳 VI」「梦境」「戏剧」等），最终色彩可能会过度浓郁或偏色。
-
-- **推荐设置**：使用 LUT 时，将相机原厂「设定优化校准」设为 **中性（NL）** 或 **标准（SD）**。
-- 拍摄 **RAW + JPEG** 时：LUT 仅作用于 JPEG 和 NEF 内嵌预览，**NEF 原始 RAW 数据完全不受影响**。
-
----
-
-## 4. 转换自己的 `.cube` / `.3dl` / HaldCLUT 文件
-
-本仓库及安装器输出文件夹中附带了**完全离线运行的浏览器转换工具**：`tools/lut_converter/convert.html`（配合 `lut_convert.js`）。
-
-1. 双击用任意现代浏览器（Chrome / Edge / Safari / Firefox）打开 `convert.html`（无需联网、不上传任何文件）。
-2. 拖入你的 `.cube`、`.3dl` 或 HaldCLUT 图片，输入想在相机里显示的中文名和英文名。
-3. 点击导出 `.WL3` 文件，改名为 `1.WL3` ～ `10.WL3` 放入存储卡根目录的 `LUT\` 文件夹即可。
-
----
-
-## 5. 技术实现简介
-
-- **`.WL3` 文件格式**：自定义紧凑二进制格式（约 31 KB），包含魔数、中英文名称、160×120 RGB565 缩略图、17×17×17 3D 查找表（RGB 三线性插值）以及供实时取景预览使用的 3×3 色彩矩阵 + 3 通道 1D 曲线拟合参数。
-- **成片处理**：在相机 JPEG 编码前对图像缓冲区执行三线性 3D LUT 插值与强度混合（`src/card_module/lut/lut_core.h`），并可与柔焦（白柔/黑柔）共享同一遍像素遍历以节省耗时。
-- **实时取景预览（B108）**：通过固件挂点介入 MIPU 色彩参数写入路径（`0x100D16C2`），将 LUT 拟合出的 3×3 矩阵与色调曲线下发到实时取景管线，实现低开销实时预览（`src/card_module/lut/lut_lv.inc`、`src/card_module/lut/lut_lv.h`）。
-
----
-
-## 6. 预设来源与许可
-
-- `001` ～ `009`：来自 NextZ5 预设（MIT License）
-- `010` ～ `030`：Z5 Extensions 项目自制
-- `031` ～ `100`：转换自 RawTherapee Film Simulation Collection（Pat David、Marc Roovers / PictureFX、Juan Melara），按 **CC BY-SA 4.0** 协议发布
-- 预览样片：全部来自 Wikimedia Commons **CC0** 公共领域照片
+C140 reads `LUT\1.L84` .. `LUT\16.L84` (8.3 names; the style name is stored inside the file). The installer output has 10 starter LUTs and `Z5-LUT-Converter.html`, an offline page that turns `.cube` / `.3dl` / HaldCLUT into `.L84`. The 100-preset library is a separate download, `Z5-LUT-100-L84.zip`, with an `index.html` gallery. Menu: Setup > Extensions > Image effects > LUT, or photo i-menu page 2 (rear dial = style, front dial = strength). The converter also imports old `.WL3` files (up to 16 per batch) and lets you set the menu names and slot number. Old `.WL3` files still load in the camera. Live view shows an approximation; the JPEG is the reference.

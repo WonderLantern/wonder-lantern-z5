@@ -7,8 +7,62 @@ typedef struct {
     u32 key_entry, route_owned, route_applied[2], route_pending, route_save;
 #ifdef B51_GROUP_MENU
     u32 b51_hdr[6], b51_save_error;
+#if defined(B82_HOLD) && defined(SKIN_F5)
+    u16 b51_hz[22][12];
+    char b51_en[22][24], b51_stamp_path[24], b82_hold_path[24], f5_skin_path[24];
+    u32 b82_hold_error, f5_skin_error;
+#ifdef IMAGE_FX_MENU
+    u32 gfx_hdr[3], gfx_error;          /* 胶片颗粒 pages: on/off, style, settings */
+    u8 gfx_last, gfx_lvl[3], gfx_nef[3];   /* last style; strength and NEF write per style (index 1, 2) */
+#ifdef IMENU_P2
+    u32 imenu_page, imenu_f1_page, imenu_events, imenu_flips, imenu_cfg_read, imenu_cfg_write;
+    u16 imenu_codes[12];
+    char imenu_path[24];
+#ifdef IMENU_B101
+    u32 imenu_pending, imenu_badge, imenu_badge_ms;
+#endif
+#ifdef IMENU_EXT
+#ifdef SOFT_FOCUS
+#define IMENU_EXT_N 5u   /* B110: + soft focus */
+#else
+#define IMENU_EXT_N 4u
+#endif
+    u8 imenu_ext_carrier[IMENU_EXT_N], imenu_ext_index[IMENU_EXT_N], imenu_strip_subpage[IMENU_EXT_N];
+    u8 imenu_strip_vals[17];
+    u32 imenu_ext_title[2u * IMENU_EXT_N], imenu_ext_lent, imenu_ext_lists, imenu_ext_f1, imenu_ext_pic;
+    u32 imenu_ext_lut_scanned, imenu_ext_quiet, imenu_ext_changes, imenu_ext_bad0, imenu_ext_bad1, imenu_ext_dirty;
+    u32 imenu_strip_cbs[6], imenu_strip_desc, imenu_strip_orig_desc[IMENU_EXT_N], imenu_strip_strs;
+    u32 imenu_strip_ext, imenu_strip_cnt;
+    u32 imenu_ext_f1_rows, imenu_ext_f1_titled;
+    u32 imenu_strip_tw;   /* B112: widest strip title (half-width units) since the strip opened */
+#endif
+#endif
+    char gfx_path[24];
+#endif
+#ifdef LUT3D
+    u32 lut_mode, lut_str, lut_ready, lut_error, lut_mem, lut_hdr;   /* 3D LUT: preset, strength, heap, page */
+    u32 lut_names, lut_named, lut_missing;   /* B89: 10 x 48 B names from the files, bit per slot */
+    u32 lut_imgtab, lut_thumb_mem, lut_thumbs;   /* B98: image table copy, 10 x 4 KiB PNG, bit per slot */
+    char lut_cfg_path[24];
+#ifdef SOFT_FOCUS
+    u32 soft_mode, soft_mem, soft_error;   /* B109 soft focus: state 0-6, heap, error */
+    u8 soft_lvl[3], soft_pick;   /* B110: last level 0-2 per style (1 white, 2 black), page-1 style */
+    u32 soft_hdr[2];             /* B110: 关闭/白柔/黑柔 page, 弱/中/强 page */
+    char soft_cfg_path[24];
+#endif
+#ifdef LUT_LV
+    u32 lv_mem;   /* B108 live-view preview (lut_lv.inc) */
+    u32 bird_none;   /* C139: firmware bird hooks read this word (+0x1550); 0 = no engine */
+#endif
+#endif
+#elif defined(B82_HOLD)
+    u16 b51_hz[18][12];
+    char b51_en[18][24], b51_stamp_path[24], b82_hold_path[24];
+    u32 b82_hold_error;
+#else
     u16 b51_hz[17][12];
     char b51_en[17][24], b51_stamp_path[24];
+#endif
 #endif
 } custom_disp_state;
 

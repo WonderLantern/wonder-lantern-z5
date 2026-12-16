@@ -194,14 +194,14 @@ IMG_FN static void jpeg_a42(u32 *q, const volatile u8 *desc, u32 call, u32 seed
     q[16] = 3u;
     if (desc[0] != 1u || ((yb | width | pitch) & 3u) || pitch < width) return;
     if (call == A42_S1 || raw_preview) {
-        if (width < 3008u || width > 6016u || rows < 2008u || rows > 4016u || pitch != width ||
+        if (!size91(width,rows) || !jpeg_main_pitch_ok(width, pitch) ||
             (yb != 0xF4C7D000u && yb != 0xF7AD8800u && yb != 0xFA934000u) || cb >= 0xFE000000u)
             return;
     } else {
         if (yb < 0xCE000000u || cb >= 0xD0000000u) return;
         if (call == A42_S3 && (width != 160u || pitch != 160u || rows != 120u)) return;
-        if (call == A42_S4 && (width != 640u || pitch != 640u || rows != 424u)) return;
-        if (call == A42_S5 && (width != 1620u || pitch != 1664u || rows != 1080u)) return;
+        if (call == A42_S4 && (width != 640u || pitch != 640u || (rows != 424u && rows != 272u))) return;
+        if (call == A42_S5 && !(width==1920u && pitch==1920u && rows==824u) && (width != 1620u || pitch != 1664u || rows != 1080u)) return;
     }
     u32 end = yb + (rows - 1u) * pitch + width;
     if (end > cb) return;

@@ -63,9 +63,16 @@ static u32 install_bt(cm_t *c, u32 *title, u32 first_map)
     u32 *disp = (u32 *)z5_alloc(BT_ROWS * 4u, 0);
     u32 *hdr = (u32 *)z5_alloc(7u * 4u, 0);
 #ifdef ASPECT43_FX
-    const u32 extra = BTP(c)->a43_status == 1u ? 2u : 1u;   /* A69: "照片画幅" after "B门定时" (A68 firmware only) */
+    const u32 extra_base = BTP(c)->a43_status == 1u ? 2u : 1u;
 #else
-    const u32 extra = 1u;
+    const u32 extra_base = 1u;
+#endif
+#if defined(PXS_CAPTURE) && defined(LIVE_PHOTO)
+    const u32 extra = extra_base + 2u;   /* C115: 实况照片 + 像素位移 */
+#elif defined(PXS_CAPTURE) || defined(LIVE_PHOTO)
+    const u32 extra = extra_base + 1u;
+#else
+    const u32 extra = extra_base;
 #endif
     u32 *prow = (u32 *)z5_alloc((PHOTO_STOCK + extra) * ROW_SIZE, 0);
     u32 *pdisp = (u32 *)z5_alloc((PHOTO_STOCK + extra) * 4u, 0);
@@ -97,7 +104,7 @@ static u32 install_bt(cm_t *c, u32 *title, u32 first_map)
     pdisp[PHOTO_STOCK] = build_map(((const u32 *)PHOTO_DISP)[PHOTO_STOCK - 1u], img_addr(c, bt_entry_ok), STAY);
     if (!pdisp[PHOTO_STOCK]) return 124u;
 #ifdef ASPECT43_FX
-    if (extra == 2u) {                         /* A69: "照片画幅" row; A81: three-row page; B18 (-DB2_LVSZ): four-row */
+    if (extra_base == 2u) {                    /* A69: "照片画幅" row; A81: three-row page; B18 (-DB2_LVSZ): four-row */
         u32 *e2 = e + ROW_WORDS;
 #ifdef B2_LVSZ
         u32 *arows = (u32 *)z5_alloc(4u * ROW_SIZE, 0);
@@ -153,6 +160,86 @@ static u32 install_bt(cm_t *c, u32 *title, u32 first_map)
         a43_labels(c);
     }
 #endif
+#ifdef LIVE_PHOTO
+    {   /* S1: Photo Shooting Menu -> 实况照片 / Live Photo (3-row sub-page) */
+        const u32 *lay3 = 0;
+        for (k = 0u; k < 9u; k++)
+            if (((const u32 *)(th[1] + k * 0x10u))[0] == 3u) { lay3 = (const u32 *)(th[1] + k * 0x10u); break; }
+        if (!lay3) return 132u;
+        u32 *lrows = (u32 *)z5_alloc(3u * ROW_SIZE, 0);
+        u32 *ldisp = (u32 *)z5_alloc(3u * 4u, 0);
+        u32 *lhdr  = (u32 *)z5_alloc(7u * 4u, 0);
+        if (!lrows || !ldisp || !lhdr) return 133u;
+        u32 lup[3], ldn[3];
+        lup[0] = img_addr(c, lp_toggle_ok); ldn[0] = img_addr(c, lp_toggle_ok);
+        lup[1] = img_addr(c, lp_dur_step);  ldn[1] = img_addr(c, lp_dur_step);
+        lup[2] = img_addr(c, lp_stat_ok);   ldn[2] = 0u;
+        for (k = 0u; k < 3u; k++) {
+            u32 *r = lrows + k * ROW_WORDS;
+            copy_words(r, (const u32 *)SETUP_ROWS + (STOCK_ROWS - 1u) * ROW_WORDS, ROW_WORDS);
+            r[0] = LP_SLOT_ROW0 + k;
+            r[4] = ENTRY_FLAGS | F_UTF16;
+            r[6] = LP_ID_ROW0 + k;
+            ldisp[k] = (k <= 1u)
+                ? bt_map(first_map, lup[k], ldn[k])
+                : build_map(first_map, lup[k], STAY);
+            if (!ldisp[k]) return 134u;
+        }
+        lhdr[0] = th[0]; lhdr[1] = (u32)lay3; lhdr[2] = (u32)title;
+        lhdr[3] = (u32)lrows; lhdr[4] = (u32)ldisp; lhdr[5] = (3u << 16) | 3u; lhdr[6] = th[6];
+        e = prow + (PHOTO_STOCK + extra - 2u) * ROW_WORDS;
+        copy_words(e, (const u32 *)SETUP_ROWS + (STOCK_ROWS - 1u) * ROW_WORDS, ROW_WORDS);
+        e[0] = LP_SLOT_ENTRY;
+        e[4] = ENTRY_FLAGS | F_UTF16;
+        e[6] = LP_ID_ENTRY;
+        pdisp[PHOTO_STOCK + extra - 2u] = build_map(
+            ((const u32 *)PHOTO_DISP)[PHOTO_STOCK - 1u], img_addr(c, lp_entry_ok), STAY);
+        if (!pdisp[PHOTO_STOCK + extra - 2u]) return 135u;
+        BTP(c)->lp_hdr = (u32)lhdr;
+        lp_entry_label(c);
+    }
+#endif
+#ifdef PXS_CAPTURE
+    {   /* X5: Photo Shooting Menu -> 像素位移拍摄 / Pixel shift (5-row sub-page) */
+        const u32 *lay5 = 0;
+        for (k = 0u; k < 9u; k++)
+            if (((const u32 *)(th[1] + k * 0x10u))[0] == 5u) { lay5 = (const u32 *)(th[1] + k * 0x10u); break; }
+        if (!lay5) return 132u;
+        u32 *xrows = (u32 *)z5_alloc(5u * ROW_SIZE, 0);
+        u32 *xdisp = (u32 *)z5_alloc(5u * 4u, 0);
+        u32 *xhdr  = (u32 *)z5_alloc(7u * 4u, 0);
+        if (!xrows || !xdisp || !xhdr) return 133u;
+        u32 xup[5], xdn[5];
+        xup[0] = img_addr(c, pxs_start_ok); xdn[0] = 0u;
+        xup[1] = img_addr(c, pxs_shots_up); xdn[1] = img_addr(c, pxs_shots_dn);
+        xup[2] = img_addr(c, pxs_delay_up); xdn[2] = img_addr(c, pxs_delay_dn);
+        xup[3] = img_addr(c, pxs_step_up);  xdn[3] = img_addr(c, pxs_step_dn);
+        xup[4] = img_addr(c, pxs_stat_ok);  xdn[4] = 0u;
+        for (k = 0u; k < 5u; k++) {
+            u32 *r = xrows + k * ROW_WORDS;
+            copy_words(r, (const u32 *)SETUP_ROWS + (STOCK_ROWS - 1u) * ROW_WORDS, ROW_WORDS);
+            r[0] = PXS_SLOT_ROW0 + k;
+            r[4] = ENTRY_FLAGS | F_UTF16;
+            r[6] = PXS_ID_ROW0 + k;
+            xdisp[k] = (k >= 1u && k <= 3u)
+                ? bt_map(first_map, xup[k], xdn[k])
+                : build_map(first_map, xup[k], STAY);
+            if (!xdisp[k]) return 134u;
+        }
+        xhdr[0] = th[0]; xhdr[1] = (u32)lay5; xhdr[2] = (u32)title;
+        xhdr[3] = (u32)xrows; xhdr[4] = (u32)xdisp; xhdr[5] = (5u << 16) | 5u; xhdr[6] = th[6];
+        e = prow + (PHOTO_STOCK + extra - 1u) * ROW_WORDS;
+        copy_words(e, (const u32 *)SETUP_ROWS + (STOCK_ROWS - 1u) * ROW_WORDS, ROW_WORDS);
+        e[0] = PXS_SLOT_ENTRY;
+        e[4] = ENTRY_FLAGS | F_UTF16;
+        e[6] = PXS_ID_ENTRY;
+        pdisp[PHOTO_STOCK + extra - 1u] = build_map(
+            ((const u32 *)PHOTO_DISP)[PHOTO_STOCK - 1u], img_addr(c, pxs_entry_ok), STAY);
+        if (!pdisp[PHOTO_STOCK + extra - 1u]) return 135u;
+        BTP(c)->pxs_hdr = (u32)xhdr;
+        pxs_entry_label(c);
+    }
+#endif
     BTP(c)->hdr = (u32)hdr;
     BTP(c)->map0 = disp[0];
     BTP(c)->entry_row = (u32)e;
@@ -166,6 +253,8 @@ static u32 install_bt(cm_t *c, u32 *title, u32 first_map)
 
 
 /* Module code, once per power-up after the menu: words, then the task. */
+_Static_assert(__builtin_offsetof(custom_disp_state, bird_none) == 0x1550u, "C2 / C8 firmware chain");
+_Static_assert(__builtin_offsetof(cm_t, custom_state) == 0xa9cu, "C2 / C8 firmware chain");
 static void burst_start(cm_t *c)
 {
     burst_words(c, 0u);

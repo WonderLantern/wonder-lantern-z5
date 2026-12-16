@@ -2,7 +2,7 @@
 
 本文档介绍如何在尼康 Z 5 上给照片 **i 菜单**扩展出 **第 2 页（12 格）**、将自定义功能加入 `f1`（自定义 i 菜单）42 行列表，并用**尼康原厂单排 / 双排拨轮条**实现前后拨轮快速调节。
 
-> 对应源码：`src/card_module/imenu/imenu_ext.inc`、`src/card_module/imenu/imenu_ext_install.inc`、`src/card_module/imenu/imenu_portrait.h`
+> 对应源码：`src/card_module/imenu_ext.inc`、`src/card_module/imenu_ext_install.inc`、`src/card_module/imenu_portrait.h`
 
 ---
 

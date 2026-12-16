@@ -38,7 +38,7 @@
 
 - **成片 3D LUT**：在 JPEG 生成管线中挂载 17×17×17 三线性插值 3D LUT 与强度混合（`0%–100%`），预设以 `.WL3` 短文件名（`LUT\1.WL3` ～ `10.WL3`）存放在 SD 卡，每个文件内嵌中英文名称与 160×120 缩略图。
 - **实时取景预览（B108）**：通过固件挂点介入 MIPU 色彩矩阵与色调曲线下发路径（`0x100D16C2`），将 `.WL3` 内嵌的 3×3 矩阵 + 1D 曲线拟合参数实时写入取景管线，所见近似所得。
-- **详细教程与源码**：见 [LUT 使用指南](LUT_GUIDE.md)，核心实现见 `src/card_module/lut/`。
+- **详细教程与源码**：见 [LUT 使用指南](LUT_GUIDE.md)，核心实现见 `src/card_module/`。
 
 ---
 
@@ -53,7 +53,7 @@
 
 - **功能**：在「图像效果 → 美颜磨皮」提供 **关闭 / 低 / 中 / 高** 档位，对人像肤色区域进行平滑处理，同时保留五官轮廓与发丝边缘。
 - **实现原理**：在 YCbCr 空间基于肤色色度窗口构建柔和权重掩膜，仅对肤色区域在 Y 平面执行保边平滑滤波（Edge-Preserving Smoothing），避免背景和眼睛眉毛被糊化。
-- **源码参考**：`src/card_module/skin_softening/f5_core.h`、`src/card_module/skin_softening/f5_soften.inc`。
+- **源码参考**：`src/card_module/f5_core.h`、`src/card_module/f5_soften.inc`。
 
 ---
 
@@ -64,7 +64,7 @@
   - 在自定义设定 **`f1`（自定义 i 菜单）** 列表中扩展到 42 行，可像原厂功能一样自由编排这几项自定义格子。
   - B105–B107 / B110–B113 将自定义格子的底部弹窗全部升级为 **尼康原厂样式拨轮条**（单排 `type = 4` 用于画幅/美颜/柔焦；双排 `type = 3` 用于颗粒和 B113 的 LUT 前拨轮调强度、后拨轮切风格），标题使用 2px 黑色描边样式（`IMENU_TITLE_STYLE = 99`），并修复了第 36 行（无线遥控连接）切页哨兵问题。
 - **验证状态**：B107/B110/B112 已实机验证；**B113 的 LUT 双排拨轮条（前拨轮强度/后拨轮风格）标记为 `camera_verified: false`**，待实机确认。
-- **源码参考**：`src/card_module/imenu/imenu_ext.inc`、`src/card_module/imenu/imenu_ext_install.inc`、`src/card_module/imenu/imenu_portrait.h`。
+- **源码参考**：`src/card_module/imenu_ext.inc`、`src/card_module/imenu_ext_install.inc`、`src/card_module/imenu_portrait.h`。
 
 ---
 

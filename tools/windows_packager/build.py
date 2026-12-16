@@ -2,8 +2,8 @@
 
     py -3.12 tools/windows_packager/build.py --repo . --output <new build dir> [--lang zh|en]
 
-zh (default) gives dist/Z5Extensions.exe with Chinese interface and guide; en gives dist/Z5Extensions-EN.exe with
-English interface, guide and shutter sound converter. Every module patch.py and the downloaded decoder import is
+zh (default) gives dist/Z5Extensions.exe with Chinese interface and folder names; en gives dist/Z5Extensions-EN.exe
+with English interface and shutter sound converter. Both put the two PDF manuals (Chinese) into the result. Every module patch.py and the downloaded decoder import is
 bundled explicitly (app.REQUIRED), and the finished exe is run with --selftest in an environment without any
 Python (no Python on PATH, no PYTHON* variables, a fresh LOCALAPPDATA); the build fails if that self-check fails.
 """
@@ -18,7 +18,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import app  # noqa: E402  (REQUIRED only; the window is not opened)
 
-GUIDE = {'zh': '使用说明.txt', 'en': 'Instructions.txt'}
 NAME = {'zh': 'Z5Extensions', 'en': 'Z5Extensions-EN'}
 
 
@@ -74,10 +73,12 @@ def main():
         command.extend(['--hidden-import', module])
     for source, target in [('patch.py', 'assets'), ('patch_data', 'assets/patch_data'),
                            ('card', 'assets/card'), ('tools/lut_converter', 'assets/tools/lut_converter'),
+                           ('tools/pixel_shift_merge/Z5PixelShiftMerge.exe', 'assets/tools/pixel_shift_merge'),
+                           ('docs/manual', 'assets/docs/manual'),
                            ('LICENSE', 'assets'), ('NOTICE.md', 'assets'),
                            ('README.md', 'assets'), ('README.en.md', 'assets'), ('licenses', 'assets/licenses')]:
         command.extend(['--add-data', str(repo / source) + ';' + target])
-    command.extend(['--add-data', str(HERE / GUIDE[args.lang]) + ';.', '--add-data', str(lang_file) + ';.'])
+    command.extend(['--add-data', str(lang_file) + ';.'])
     import certifi  # build dependency: its root certificates are bundled as cacert.pem
     command.extend(['--add-data', certifi.where() + ';.'])
     for path in (out / 'sound-dist' / 'AudioConverter.exe', sound_source, HERE / 'audio_app.py', HERE / 'GPL-2.0.txt'):

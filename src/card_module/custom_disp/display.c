@@ -233,6 +233,7 @@ static s32 disp_request(void)
         u32 object = *(volatile const u32 *)handle;
         if (!(object & 3u) && object >= Z5_OVERLAY_RAM_LOW && object <= Z5_OVERLAY_RAM_HIGH - 4u &&
             *(volatile const s32 *)object > 0) {
+            c11_pose_watch();
             if (!overlay_refresh_due()) return 0;
             for (u32 output = 0; output < 2u; output++) {
                 *(volatile u32 *)(disp_pre_widget(output) + 0x44u) = 1;
@@ -513,7 +514,7 @@ static int install(disp_state *s)
 #ifdef BOOT_ANIM
     if (!length || length > 24576u || (offset & 3u) || offset > length ||
 #else
-    if (!length || length > 12288u || (offset & 3u) || offset > length ||
+    if (!length || length > 16384u || (offset & 3u) || offset > length ||   /* X21: was 12288 */
 #endif
         Z5_FULL_META_BYTES > length - offset) return -3;
     u8 *copy = (u8 *)z5_alloc(length + 31u, 0);

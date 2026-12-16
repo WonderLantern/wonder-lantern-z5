@@ -25,7 +25,7 @@ IMG_FN static void stamp_capture(u32 style, const volatile u8 *desc, u32 call, u
         ys < w || cs != ys || h > 4016u)
         return;
     if (call == A42_S1) {
-        if (w < 1600u || w > 6016u || h < 640u || ys != w ||
+        if (w < 1600u || w > 6016u || h < 640u || !jpeg_main_pitch_ok(w, ys) ||
             (y != 0xF4C7D000u && y != 0xF7AD8800u && y != 0xFA934000u))
             return;
         limit = y == 0xFA934000u ? 0xFD78F800u : y + 0x02E5B800u;

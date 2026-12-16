@@ -30,9 +30,72 @@ B23_FN static u32 b23_range(u32 *list, u32 n, u32 base, u32 words)
     return n;
 }
 
+#ifdef C12_CLKSCAN
+/* C12 (2026-12-08): CPU clock search, read-only. CRG page 0x04281000 (again, and the never-read rest of the page),
+ * then the first 64 words of the CRG neighbour pages. Not 0x04282xxx (GPIO / EX MCU), not 0x04287xxx (clock
+ * switch controller: C5 hung, the PTP firmware refuses it). */
+B23_FN static u32 c12_build(u32 *l)
+{
+    u32 n = 0u, k;
+    n = b23_range(l, n, 0x04281000u, 192u);
+    n = b23_range(l, n, 0x04281300u, 192u);
+    for (k = 3u; k < 16u; k++) {
+        if (k == 7u) continue;
+        n = b23_range(l, n, 0x04280000u + k * 0x1000u, 64u);
+    }
+    return n;
+}
+
+/* CNTVCT low word / PMCCNTR (B21's readers). */
+B23_FN static u32 c12_cntvct(void)
+{
+    u32 lo, hi;
+    __asm__ volatile ("isb\nmrrc p15, 1, %0, %1, c14" : "=r"(lo), "=r"(hi));
+    (void)hi;
+    return lo;
+}
+
+B23_FN static u32 c12_pmccntr(void)
+{
+    u32 v;
+    __asm__ volatile ("isb\nmrc p15, 0, %0, c9, c13, 0" : "=r"(v));
+    return v;
+}
+
+/* Three windows of 480000 timer ticks; cycles over each. Bails out after 100 ms of the module clock (no timer). */
+B23_FN static void c12_freq(volatile u32 *h)
+{
+    u32 pmcr, en, r, t0, t1, c0, c1, m0, v;
+    __asm__ volatile ("mrc p15, 0, %0, c14, c0, 0" : "=r"(v)); h[17] = v;                 /* CNTFRQ */
+    __asm__ volatile ("mrc p15, 0, %0, c9, c12, 0" : "=r"(pmcr));
+    __asm__ volatile ("mrc p15, 0, %0, c9, c12, 1" : "=r"(en));
+    h[18] = pmcr; h[19] = en;
+    __asm__ volatile ("mcr p15, 0, %0, c9, c12, 0\nisb" :: "r"((pmcr | 1u) & ~8u) : "memory");   /* E, no /64 */
+    __asm__ volatile ("mcr p15, 0, %0, c9, c12, 1\nisb" :: "r"(0x80000000u) : "memory");        /* cycle counter */
+    for (r = 0; r < 3u; r++) {
+        m0 = *(volatile u32 *)CM_MS_CLOCK;
+        t0 = c12_cntvct(); c0 = c12_pmccntr();
+        do {
+            t1 = c12_cntvct();
+        } while ((u32)(t1 - t0) < 480000u && (u32)(*(volatile u32 *)CM_MS_CLOCK - m0) < 100u);
+        c1 = c12_pmccntr();
+        h[20u + 3u * r] = t1 - t0;
+        h[21u + 3u * r] = c1 - c0;
+        h[22u + 3u * r] = *(volatile u32 *)CM_MS_CLOCK - m0;
+    }
+    if (!(en & 0x80000000u)) __asm__ volatile ("mcr p15, 0, %0, c9, c12, 2\nisb" :: "r"(0x80000000u) : "memory");
+    __asm__ volatile ("mcr p15, 0, %0, c9, c12, 0\nisb" :: "r"(pmcr) : "memory");
+    h[29] = 0x43313243u;                                                                    /* 'C12C' */
+}
+#endif
+
 B23_FN static u32 b23_build(u32 *l)
 {
     u32 n = 0u, k, base;
+#ifdef C12_CLKSCAN
+    (void)k; (void)base;
+    return c12_build(l);
+#endif
 #if defined(B23_EMU_LIST) && B23_EMU_LIST == 0
     return 0u;                                      /* emulator, compat GIC elsewhere: self-test only */
 #endif
@@ -145,6 +208,10 @@ B23_FN static void b23_snapshot(u32 *b)
     __asm__ volatile ("mrc p15, 0, %0, c14, c3, 1" : "=r"(v)); h[10] = v;   /* CNTV_CTL */
     __asm__ volatile ("mrrc p15, 2, %0, %1, c14" : "=r"(lo), "=r"(hi)); h[11] = lo; h[12] = hi;   /* CNTP_CVAL */
     __asm__ volatile ("mrrc p15, 3, %0, %1, c14" : "=r"(lo), "=r"(hi)); h[13] = lo; h[14] = hi;   /* CNTV_CVAL */
+#ifdef C12_CLKSCAN
+    h[1] = 12u;                                     /* record version 12: C12 clock probe */
+    c12_freq(h);
+#endif
     if (h[6] & ((1u << 13) | (1u << 30))) { h[2] = 1u; goto done; }      /* high vectors or Thumb exceptions */
     code = (u32 *)(((u32)b + B23_CODE + 31u) & ~31u);
     b23_put_code(code);

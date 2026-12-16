@@ -35,8 +35,15 @@ THIRD_PARTY = HERE / 'third_party' / 'z5mod'
 # Settings file: every user-facing feature starts off (shutter sound off, portrait display off, and the "off" bits 28,
 # 29, 30 set for focal length, battery percent and portrait touch). Sound type 1 and volume 5 stay pre-selected.
 MENU_DAT = struct.pack('<II', 0x4D53355A, (1 << 8) | (5 << 16) | (1 << 28) | (1 << 29) | (1 << 30))
-RECORD_FILES = 20          # empty test-record files A:\Z5LOG\DIAG01.BIN .. DIAG20.BIN (the camera keeps only overwritten files)
+# Output layout (C140): the files for the card sit at the top of the result folder, the SHUTTER folder for a card
+# without one sits in NEW_CARD_DIR (an existing SHUTTER folder holds the user's settings and sounds: keep it).
+NEW_CARD_DIR = 'new-card-only'
+RECORD_FILES = 20          # empty test-record files A:\Z5LOG\DIAG01.BIN .. DIAG20.BIN (copied with SHUTTER)
 RECORD_SIZE = 0x40000
+LUT_CONVERTER = ('tools/lut_converter/Z5-LUT-Converter.html', 'Z5-LUT-Converter.html')
+PC_TOOLS = (('tools/pixel_shift_merge/Z5PixelShiftMerge.exe', 'Z5PixelShiftMerge.exe'),)
+MANUALS = ('docs/manual/Z5-C140-使用说明.pdf', 'docs/manual/Z5-C140-功能介绍.pdf')
+LICENSE_FILES = (('licenses/LUT-NextZ5-MIT.txt', 'licenses/LUT-1-9-NextZ5-MIT.txt'),)
 # Stock MAIN alone, for going back to stock without re-flashing the EX sub-processor (see RESTORE_NOTE).
 RESTORE_DIR = 'restore-stock-MAIN'
 RESTORE_NOTE = """恢复原厂 MAIN（Restore stock MAIN） / English below
@@ -303,36 +310,41 @@ def main():
     if sha256(stock) != data['stock_main_sha256'] or binascii.crc_hqx(stock, 0):
         raise SystemExit('The stock MAIN module does not verify; nothing was written.')
 
-    write_new(args.output / RESTORE_DIR / 'EG165050.BIN', stock)
-    write_new(args.output / RESTORE_DIR / 'README.txt', RESTORE_NOTE.replace('\n', '\r\n').encode('utf-8-sig'))
-    write_new(args.output / 'EG165050.BIN', output)
-    write_new(args.output / 'card' / 'Z5APP.BIN', card)
-    write_new(args.output / 'card' / 'SHUTTER' / 'MENU.DAT', MENU_DAT)
-    for name, digest in data['card_sounds'].items():
-        sound = (HERE / 'card' / 'SHUTTER' / name).read_bytes()
-        if sha256(sound) != digest:
-            raise SystemExit('card/SHUTTER/%s does not match the tested file.' % name)
-        write_new(args.output / 'card' / 'SHUTTER' / name, sound)
-    for name, digest in data.get('card_luts', {}).items():
-        lut = (HERE / 'card' / 'LUT' / name).read_bytes()
-        if sha256(lut) != digest:
-            raise SystemExit('card/LUT/%s does not match the tested file.' % name)
-        write_new(args.output / 'card' / 'LUT' / name, lut)
-    lut_conv_dir = HERE / 'tools' / 'lut_converter'
-    if lut_conv_dir.is_dir():
-        for name in ('convert.html', 'lut_convert.js'):
-            src = lut_conv_dir / name
-            if src.is_file():
-                write_new(args.output / 'lut_converter' / name, src.read_bytes())
-    for i in range(1, RECORD_FILES + 1):
-        write_new(args.output / 'card' / 'Z5LOG' / ('DIAG%02d.BIN' % i), bytes(RECORD_SIZE))
-    print('Built %s' % (args.output / 'EG165050.BIN'))
-    print('  SHA-256 %s' % data['output_sha256'])
-    print('Card files are in %s' % (args.output / 'card'))
-    print('Includes 10 starter 3D LUTs (card/LUT/1.WL3..10.WL3), 5 shutter sounds, and 20 Z5LOG slots.')
-    print('Stock MAIN for going back to stock: %s (use it instead of the full Z_5_0150.bin)'
-          % (args.output / RESTORE_DIR / 'EG165050.BIN'))
+    if sha256(MENU_DAT) != data['menu_dat_sha256']:
+        raise SystemExit('Internal error: MENU.DAT template differs from the release manifest; nothing was written.')
 
+    def checked(relative, digest_key=None):
+        blob = (HERE / relative).read_bytes()
+        digest = data['files'][relative] if digest_key is None else digest_key
+        if sha256(blob) != digest:
+            raise SystemExit('%s does not match the release manifest; nothing was written.' % relative)
+        return blob
+
+    out = args.output
+    write_new(out / RESTORE_DIR / 'EG165050.BIN', stock)
+    write_new(out / RESTORE_DIR / 'README.txt', RESTORE_NOTE.replace('\n', '\r\n').encode('utf-8-sig'))
+    write_new(out / 'EG165050.BIN', output)
+    write_new(out / 'Z5APP.BIN', card)
+    for name, digest in data['card_luts'].items():
+        write_new(out / 'LUT' / name, checked('card/LUT/' + name, digest))
+    write_new(out / NEW_CARD_DIR / 'SHUTTER' / 'MENU.DAT', MENU_DAT)
+    for name, digest in data['card_sounds'].items():
+        write_new(out / NEW_CARD_DIR / 'SHUTTER' / name, checked('card/SHUTTER/' + name, digest))
+    for i in range(1, RECORD_FILES + 1):    # test-record slots; the camera only overwrites existing files
+        write_new(out / NEW_CARD_DIR / 'Z5LOG' / ('DIAG%02d.BIN' % i), bytes(RECORD_SIZE))
+    write_new(out / LUT_CONVERTER[1], checked(LUT_CONVERTER[0]))
+    for source, target in PC_TOOLS + LICENSE_FILES:
+        write_new(out / target, checked(source))
+    for source in MANUALS:
+        write_new(out / Path(source).name, checked(source))
+    print('Built %s' % (out / 'EG165050.BIN'))
+    print('  SHA-256 %s' % data['output_sha256'])
+    print('Card files: %s, %s; for a card without a SHUTTER folder also %s'
+          % (out / 'Z5APP.BIN', out / 'LUT', out / NEW_CARD_DIR / 'SHUTTER'))
+    print('Includes 10 starter 3D LUTs (LUT/1.L84..10.L84), the LUT converter, the pixel shift merge tool for Windows,')
+    print('5 shutter sounds, the settings file with every extension off and 20 Z5LOG record slots.')
+    print('Stock MAIN for going back to stock: %s (use it instead of the full Z_5_0150.bin)'
+          % (out / RESTORE_DIR / 'EG165050.BIN'))
 
 if __name__ == '__main__':
     main()

@@ -231,6 +231,19 @@ Z5_IMAGE(custom_disp_image) static u32 level_paint(void)
          * degrees. Preserve its half-turn sign convention; camera calibration
          * and the direction of visible motion remain a hardware check. */
         level_geometry(l->previous, roll, pitch);
+        {   /* C9: mark level movement (>= 2 px on any drawn endpoint) for the adaptive refresh */
+            overlay_state *o = overlay_data();
+            u32 moved = !o->level_seen_ok;
+            for (u32 i = 0; i < 6u; i++) for (u32 j = 0; j < 4u; j++) {
+                s32 d = (s32)l->previous[i][j] - (s32)o->level_seen[i][j];
+                if (d >= 2 || d <= -2) moved = 1u;
+            }
+            if (moved) {
+                for (u32 i = 0; i < 6u; i++) for (u32 j = 0; j < 4u; j++) o->level_seen[i][j] = l->previous[i][j];
+                o->level_seen_ok = 1u;
+                o->level_moved = Z5_FULL_TICK;
+            }
+        }
         u32 upright = roll;
         while (upright >= 90u * LEVEL_UNITS) upright -= 90u * LEVEL_UNITS;
         u32 roll_color = upright <= LEVEL_UNITS || upright >= 89u * LEVEL_UNITS ? 4u : 1u;

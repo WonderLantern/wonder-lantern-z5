@@ -1,5 +1,30 @@
 # 卡模块构建与 fork 发布
 
+## C140：逐字节重建 `card/Z5APP.BIN`
+
+当前发布的模块 `card/Z5APP.BIN`（C140，SHA-256 `e92f1afa9bec067ac4296ea74214b8508b69b8eb09ff0337e2518ee440cf3b5c`）可以从本仓库源码逐字节重建（作者 2026-12-17 在 Windows 上复现）。需要：
+
+- Python 3.10+，带 `capstone`（SDK 的映像检查用）；
+- `arm-none-eabi-gcc` **14.2.1** 与配套 binutils，放在 PATH 里；
+- 仓库内的 SDK `src/z5mod-sdk/`：z5mod SDK（MIT，见其中的 LICENSE），已按本项目需要修改，构建前会按 `src/card_module/custom_disp/sdk_sources.json` 逐个核对文件摘要。`.gitattributes` 让这些文件保持原样的 CRLF 换行，摘要在任何系统上都一致；
+- 两个只读的 MAIN 输入，构建只从里面核对原厂函数与常量，不生成、不刷写固件。都可以用本仓库自己的历史版本、从你的 `Z_5_0150.bin` 生成：
+  - `--firmware`：第 108 组 MAIN，SHA-256 `6389847f…04bf`。检出标签 `portrait-test-119`，运行那个版本的 `patch.py`，得到的 `EG165050.BIN` 就是它；
+  - `--legacy-firmware`：SHA-256 `e7e4ec54…4d61`。检出标签 `windows-tool-v0.1.0`，同样运行其 `patch.py`。不提供这个文件也能构建，但为兼容早期用户的函数指纹不同，输出不会与发布版逐字节相同。
+
+```sh
+export Z5_EXTRA="-DB2_LVSZ -DJPEG_LOG -DBURST_EXTRA_BITS=0x60u -DJPEG_A42 -DJPEG_A43=1 -DJPEG_A44 -DJPEG_A45 -DSETUP_SAVE_REOPEN -DLIGHTROOM_GRAIN -DA48_CRD -DJPEG_A50 -DBURST_BOOT_OFF -DA51_KERNEL2 -DFONT_EXT -DASPECT43_FX -DA83_TRACE -DA84_FW -DA43_MASK_COLOR=0xB3000000u -DB1_LVWIN -DBAT_FONT2 -DLOAD_CLIP_FIX -DASYNC_CLIP_LOAD -DB50_WAKE_USER -DB50_DATE_STAMP -DB51_GROUP_MENU -DB82_HOLD -DSKIN_F1 -DSKIN_F2 -DSKIN_F5 -DSKIN_F7 -DIMAGE_FX_MENU -DLUT3D -DLUT_YIELD -DLUT_POPUP -DLUT_THUMBS -DIMENU_P2 -DIMENU_B101 -DIMENU_EXT -DLUT_LV -DSOFT_FOCUS -DIMENU_LUT2 -DLV_MIST -DLV_PCKICK -DLV_PCKICK_FAST -DB22_SYSMAP -DB23_PERIPH -DC12_CLKSCAN -DPXS_CAPTURE -DLIVE_PHOTO"
+python -B src/card_module/build.py --sdk src/z5mod-sdk \
+  --firmware /path/to/group108/EG165050.BIN \
+  --legacy-firmware /path/to/legacy/EG165050.BIN \
+  -o build/c140/Z5APP.BIN
+```
+
+`build.py` 自带 `-DVUI_DIAG_FOCUS -DBULB_MENU`，其余选项由 `Z5_EXTRA` 传入（即上面的列表）。输出目录必须不存在。结尾打印的 `module sha256` 应为 `e92f1afa…3b5c`。
+
+C140 构建不再需要下面旧章节里的 `z5mod-sdk.patch` 步骤：SDK 已经放在仓库里。以下为 B52–B113 时期的说明，留作参考。
+
+---
+
 普通用户使用根目录的预编译 `card/Z5APP.BIN`，不需要 SDK。自定义 DISP 在已有第 108 组固件上只替换插件并完全断电重启即可；上游连拍功能需要带其入口的新版固件。当前 patches.json 保留上游 b8ffd1c 的固件 edits/appends/输出摘要，本 fork 不另改固件补丁。以下步骤供维护者重建源码使用；构建器只读取 MAIN 文件，不生成或刷写固件。
 
 ## 依赖

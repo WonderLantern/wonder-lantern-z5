@@ -1,4 +1,7 @@
 #define A44_ENTRY_SLOT 271u
+#ifdef IMAGE_FX_MENU
+IMG_FN static u32 gfx_level_done(cm_t *c);
+#endif
 #define A44_FIRST_SLOT 272u
 #define A44_LEVEL_SLOT 275u
 #define A44_LEVEL_FIRST_SLOT 276u
@@ -169,7 +172,11 @@ IMG_FN static u32 a44_choose_level(u32 level)
     if (!c || !c->dg_buf) return 0u;
     A44_LOG(c)[A44_LEVEL] = level;
     save_cfg(c);
+#ifdef IMAGE_FX_MENU
+    return gfx_level_done(c);   /* per-style strength, back to the style's settings page */
+#else
     return a44_entry(0u, 0u, 0u, 0u);
+#endif
 }
 
 #define A44_CHOOSE(level) \

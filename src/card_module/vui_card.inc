@@ -688,11 +688,17 @@ IMG_FN static void vui_text(u32 ori, u32 ui, u32 *m)
 }
 
 /* Direction keys: follow the rotated screen, moving in 4x3 with wrap-around. */
+#ifdef IMENU_B101
+IMG_FN static void imenu_portrait_target(u32 ori, u32 key, u32 slot, u32 *r);
+#endif
 IMG_FN static void vui_setter(u32 ori, u32 *r)
 {
     const u32 *sp = r + 6;
     s32_v dx = 0, dy = 0;
-    u32 slot, col, row, i;
+    u32 slot, i;
+#ifndef IMENU_B101
+    u32 col, row;
+#endif
     if (r[5] != VUI_KEY_SITE) return;
     for (i = 0; i < 24u; i++) {
         u32 v = sp[i];
@@ -704,10 +710,16 @@ IMG_FN static void vui_setter(u32 ori, u32 *r)
     if (!dx && !dy) return;
     slot = *(volatile u32 *)VUI_CURSOR;
     if (slot > 11u) return;
+#ifdef IMENU_B101
+    u32 key = dx ? ((dx > 0) == (ori == 2u) ? 4u : 5u) :
+                   ((dy > 0) == (ori == 2u) ? 2u : 3u);
+    imenu_portrait_target(ori, key, slot, r);
+#else
     col = ((slot & 3u) + (u32)(dx + 4)) & 3u;
     row = (slot >> 2) + (u32)(dy + 3);
     while (row >= 3u) row -= 3u;
     r[0] = row * 4u + col;
+#endif
 }
 
 /* Press or release the shutter half way through the firmware's switch API.
@@ -1714,6 +1726,9 @@ IMG_FN static void jpeg_mark(u32 *q, const volatile u8 *b, u32 main)
     }
 }
 #endif
+#if defined(JPEG_A42) || defined(B50_DATE_STAMP)
+#include "jpeg_pitch.inc"
+#endif
 #ifdef JPEG_A42
 #include "jpeg_translation.inc"
 #include "jpeg_a42.inc"
@@ -1740,7 +1755,29 @@ IMG_FN static void a47_record(cm_t *c, u32 seed, u32 width, u32 height,
 #ifdef A48_CRD
 #include "a48_crd.inc"
 #endif
-IMG_FN static void jpeg_log(cm_t *c, u32 *r)
+/* One capture-local snapshot. Only the permanent grain table is shared. */
+typedef struct { const u8 *data; u32 seed, level, mode, done; } grain89_t;
+
+IMG_FN static void grain89_row(u32 *p, const grain89_t *g, u32 y, u32 words)
+{
+    const u8 *data=g->data;
+    const u8 *lut=data+2048u*(g->level-1u);
+    const u32 *split=(const u32 *)(data+A50_LUT_BYTES);
+    u32 key=g->seed^((y>>8)*0x9E3779B1u);
+    for (u32 x=0;x<words;x+=64u) {
+        u32 phase=a43_hash(key^(x*0x85EBCA6Bu));
+        const u32 *line=a43_tile_row(data,y,phase);
+        const u32 *base=split+2u*(u32)(line-(const u32 *)data);
+        u32 n=words-x<64u ? words-x : 64u, off=phase&56u;
+        u32 i=0;
+        for (;i+8u<=n;i+=8u)
+            a50_group2(p+x+i,base+2u*((i+off)&63u),lut);
+        for (;i<n;i++)
+            p[x+i]=a50_grain_word(p[x+i],base+2u*((i+off)&63u),lut);
+    }
+}
+
+IMG_FN static void jpeg_log(cm_t *c, u32 *r, const grain89_t *g89)
 {
     u32 *h, *q, a = r[0], d, i;
     if (!c->dg_buf) return;
@@ -1782,7 +1819,11 @@ IMG_FN static void jpeg_log(cm_t *c, u32 *r)
 #ifdef LIGHTROOM_GRAIN
             u32 develop_grain = A44_LOG(c)[A47_LIGHTROOM];
 #endif
-            if (mode == 1u || mode == 2u)
+            if (g89 && g89->done) {
+                seed=g89->seed; mode=h[10]=g89->mode; level=h[12]=g89->level;
+                q[16]=A42_DONE; q[18]=w*hh;
+                q[23]=*(const volatile u32 *)A42_JPEG_KIND;
+            } else if (mode == 1u || mode == 2u)
 #ifdef JPEG_A50
                 jpeg_a42(q, b, r[7], seed, (const u8 *)h[5u + mode], level, kern);
 #else
@@ -1864,6 +1905,83 @@ IMG_FN static void jpeg_log(cm_t *c, u32 *r)
 }
 #endif
 
+#ifdef SKIN_F1
+#if !defined(JPEG_LOG) || !defined(VUI_DIAG_FOCUS) || !defined(A84_FW) || !defined(JPEG_A42)
+#error SKIN_F1 needs the B56 flag set (JPEG_LOG, VUI_DIAG_FOCUS, A84_FW, JPEG_A42)
+#endif
+#if defined(SKIN_F2) && defined(B68_AF_AREA)
+#error SKIN_F2 kind 31 is checked before B68; review the kind table first
+#endif
+#ifdef SKIN_F2
+IMG_FN static void f2_match(cm_t *c, volatile u32 *s, u32 info);
+#define F1_S1_EXTRA(c, e, info) f2_match((c), (e), (info))
+#define F1_ALWAYS_LOG(kind) ((kind) == 31u)
+#endif
+#include "f1_trace.inc"
+#ifdef SKIN_F2
+#include "f2_trace.inc"
+#endif
+#if defined(SKIN_F7)
+#include "f7_soften.inc"
+#define SKIN_SOFTEN f7_soften
+#ifdef LUT3D
+#ifdef SOFT_FOCUS
+#include "soft_site.inc"
+#endif
+#include "lut_site.inc"
+#ifdef LUT_LV
+#include "lut_lv.inc"
+#endif
+#endif
+#elif defined(SKIN_F5)
+#include "f5_soften.inc"
+#define SKIN_SOFTEN f5_soften
+#endif
+#endif
+#ifdef IMENU_B101
+#include "imenu_b101.inc"
+#endif
+IMG_FN static u32 c79_battery(cm_t *c, u32 kind, u32 *r, u32 app, u32 ui, u32 sub, u32 active, u32 ori)
+{
+    if (app == 3u && ui == 0u && !sub && kind == VUI_K_IMAGE && r[0] &&
+        *(volatile u8 *)VUI_TARGET == VUI_TARGET_OSD) {   /* group 115: the battery icon with its percent */
+        const u8 *d = (const u8 *)r[0];
+        s32_v x = *(const signed short *)(d + 0x18), y = *(const signed short *)(d + 0x1A);
+        u32 pc = *(volatile u32 *)VUI_BAT_PCT;
+        if (x < 80 && y >= 392 && y < 430 && *(const u16 *)(d + 0x14) == 60u && *(const u16 *)(d + 0x16) == 32u)
+            c->vui_bat_seen = *(volatile u32 *)CM_MS_CLOCK | 1u;   /* group 118: the stock drew the battery */
+        if (c->bat_on && x < 80 && y >= 392 && y < 430 && *(const u16 *)(d + 0x14) == 60u && *(const u16 *)(d + 0x16) == 32u &&
+            pc <= 100u) {
+            r[0] = 0u;                         /* both stock calls (outline, icon): the module draws it */
+            if (*(const u32 *)(d + 0x20) != 0x000000FFu) {
+                u32 o = active ? ori : 0u;
+                if (o) { x += 416; y += 60; }  /* as vui_locate_lv places the battery */
+                vui_bat_draw(c, o, x, y, pc);
+                c->vui_bat_xy = ((u32)x & 0xFFFFu) | ((u32)y << 16);
+                c->vui_bat_k = 1u | o << 1 | (u32)*(volatile u8 *)VUI_DISP_PAGE << 8;
+                c->vui_bat_st = c->vui_state; c->vui_bat_pc = pc;
+                c->vui_bat_ms = *(volatile u32 *)CM_MS_CLOCK;
+            }
+            return 1u;
+        }
+    }
+    if (kind == VUI_K_CLEAR && app == 3u && ui == 0u && !sub && c->bat_on && (c->vui_bat_k & 1u) &&
+        *(volatile u8 *)VUI_TARGET == VUI_TARGET_OSD &&
+        *(volatile u32 *)CM_MS_CLOCK - c->vui_bat_ms >= 1000u) {   /* group 115: a new charge, the icon still up */
+        u32 pc = *(volatile u32 *)VUI_BAT_PCT, o = (c->vui_bat_k >> 1) & 3u;
+        c->vui_bat_ms = *(volatile u32 *)CM_MS_CLOCK;
+        if (c->vui_state != c->vui_bat_st || ((c->vui_bat_k >> 8) & 0xFFu) != *(volatile u8 *)VUI_DISP_PAGE)
+            c->vui_bat_k = 0u;                 /* another layout or page: wait for the stock to draw it again */
+        else if (pc <= 100u && pc != c->vui_bat_pc) {
+            s32_v bx = (s32_v)(signed short)(c->vui_bat_xy & 0xFFFFu), by = (s32_v)(c->vui_bat_xy >> 16);
+            vui_bat_rect(c, VUI_CLEAR_FN, o, bx, by, 60, 32, 0u);
+            vui_bat_draw(c, o, bx, by, pc);
+            c->vui_bat_pc = pc;
+        }
+    }
+    return 0u;
+}
+
 IMG_FN static void vui_hook(u32 kind, u32 *r)
 {
     cm_t *c = cm_get();
@@ -1875,7 +1993,35 @@ IMG_FN static void vui_hook(u32 kind, u32 *r)
     if (kind >= A83_K_CFG && kind <= A83_K_CLS) { if (c) a83_trace(c, kind, r); return; }   /* A83 readout */
 #endif
 #if defined(JPEG_LOG) && defined(VUI_DIAG_FOCUS)
+#ifdef SKIN_F1
+#ifdef SKIN_F5
+    if (kind == VUI_K_JPEG) { if (c) {
+        volatile u32 *clock87=(volatile u32 *)CM_MS_CLOCK;
+        u32 start87=*clock87, site87=r[7];
+        f1_s1(c,r); SKIN_SOFTEN(c,r);
+        u32 skin87=*clock87;
+#ifdef LUT3D
+        grain89_t g89; g89.done=0u; g89.data=0;
+        lut_site(c,r,&g89);
+#endif
+        u32 lut87=*clock87;
+        jpeg_log(c,r,&g89);
+        u32 done87=*clock87;
+        if (c->dg_buf) {
+            volatile u32 *d=(volatile u32 *)(c->dg_buf+0x1BE40u);
+            u32 n=d[40];
+            volatile u32 *rec=d+5u*(n&7u);
+            rec[0]=site87; rec[1]=start87; rec[2]=skin87-start87;
+            rec[3]=lut87-skin87; rec[4]=done87-lut87;
+            d[40]=n+1u;
+        }
+    } return; }
+#else
+    if (kind == VUI_K_JPEG) { if (c) { f1_s1(c, r); jpeg_log(c, r); } return; }
+#endif   /* F1: snapshot before grain/stamp */
+#else
     if (kind == VUI_K_JPEG) { if (c) jpeg_log(c, r); return; }
+#endif
 #ifdef A48_CRD
     if (kind == VUI_K_CRD) { if (c) a48_crd(c, r); return; }   /* NEF metadata task: crd block */
 #endif   /* encode task: record and leave at once */
@@ -1914,16 +2060,59 @@ IMG_FN static void vui_hook(u32 kind, u32 *r)
     if (c && c->vui) dge = vui_dg_in(c, kind, r);
 #endif
     if (!c || c->vui_drawing) return;
+#ifdef IMENU_B101
+    imenu_badge_render(c,kind,r);
+#endif
 #ifdef VUI_DIAG_FOCUS
     vui_dg_watch(c);                           /* group 95: every app, frozen or not */
 #endif
+    {   /* C13: the magnified view, any grip and with the portrait display off (group 95 runs only in portrait) */
+        const s32_v *q = 0;
+        if (kind == VUI_K_FRAME) q = (const s32_v *)r;
+        else if ((kind == VUI_K_RECT || kind == VUI_K_CLEAR) && r[0]) q = (const s32_v *)r[0];
+        if (q && *(volatile u8 *)VUI_APP == 3u) {
+            s32_v qx = q[0], qw = q[2], qh = q[3], qy = 480 - q[1] - q[3];
+            if (kind == VUI_K_CLEAR && !c->vui_zoom && *(volatile u8 *)VUI_UI == 0u && qx >= 40 && qx < 95 &&
+                qy >= 186 && qy < 232 && qw > 0 && qw < 128 && qh > 0 && qh < 64 && q[1] >= 0 && q[1] < 480) {
+                c->vui_ff_n = (c->vui_ff_n & 0x40000000u) | 0x80000000u | (u32)qx | ((u32)q[1] << 7) |
+                              ((u32)qw << 16) | ((u32)qh << 23);
+                c->vui_ct[0] = (u32)q[4]; c->vui_ct[1] = (u32)q[5]; c->vui_ct[2] = (u32)q[6];   /* C18: the focal clear */
+            }
+            if (kind != VUI_K_CLEAR && *(volatile u8 *)VUI_UI == 0u && qx >= 500 && qy >= 360 &&
+                ((qw >= 150 && qw <= 210 && (qh <= 4 || (qh >= 70 && qh <= 110))) || (qw <= 4 && qh >= 70 && qh <= 110))) {
+                u32 fb = c->vui_ff_n, o = FW(read_fn, VUI_ORI_GET)(0u);
+                if ((fb & 0x80000000u) && c->focal_on && !(c->vui && (o == 1u || o == 2u))) {
+                    s32_v d[7];                /* C18: landscape layout: erase the value drawn before the magnified view */
+                    d[0] = (s32_v)(fb & 0x7Fu); d[1] = (s32_v)((fb >> 7) & 0x1FFu);
+                    d[2] = (s32_v)((fb >> 16) & 0x7Fu); d[3] = (s32_v)((fb >> 23) & 0x3Fu);
+                    d[4] = (s32_v)c->vui_ct[0]; d[5] = (s32_v)c->vui_ct[1]; d[6] = (s32_v)c->vui_ct[2];
+                    c->vui_drawing = 1u;
+                    FW(read_fn, 0x104A641Eu)((u32)d);
+                    c->vui_drawing = 0u;
+                    c->vui_ff_n = fb | 0x40000000u;
+                }
+                c->vui_zoom = 1u;              /* the navigator's white outline */
+                c->vui_zoom_ms = *(volatile u32 *)CM_MS_CLOCK;
+            } else if (c->vui_zoom) {
+                u32 tg = *(volatile u8 *)VUI_TARGET;
+                if (kind == VUI_K_CLEAR && (tg == 8u || tg == 9u) && q[0] == 0 && q[1] == 0 && qw >= 720 && qh >= 480)
+                    c->vui_zoom = 0u;          /* full clear of the screen buffers */
+                if (kind == VUI_K_RECT && qx >= 120 && qx < 450 && qy >= 425 && qw >= 80 && qh >= 40)
+                    c->vui_zoom = 0u;          /* a bottom box (shutter, aperture, ISO) is back */
+            }
+        }
+    }
     if (!custom_hide_native(c) && c->focal_on && *(volatile u8 *)VUI_APP == 3u && *(volatile u32 *)0xC2028608u) {   /* group 102: stock focal text for every CPU lens; menu switch (group 104) */
         u32 dsc = *(const u32 *)(0x10748504u + 0x3Cu * 4u);
+        u32 zoom = c->vui_zoom || *(volatile u32 *)CM_MS_CLOCK - c->vui_zoom_ms < VUI_ZOOM_HOLD_MS;
         if (dsc >= RAM_LO && dsc < RAM_HI && !(dsc & 3u) && *(volatile u8 *)(dsc + 0x28u)) {
             u32 el = *(volatile u32 *)(dsc + 0x2Cu);
-            if (el >= RAM_LO && el < RAM_HI && !(el & 3u) && *(volatile u8 *)(el + 1u) == 0u) {
-                *(volatile u8 *)(el + 1u) = 1u;
-                c->vui_ff_n++;
+            if (el >= RAM_LO && el < RAM_HI && !(el & 3u)) {
+                if (zoom) {                    /* C13: no focal text in the magnified view (the stock never clears it there) */
+                    if (*(volatile u8 *)(el + 1u)) *(volatile u8 *)(el + 1u) = 0u;
+                } else if (*(volatile u8 *)(el + 1u) == 0u) {
+                    *(volatile u8 *)(el + 1u) = 1u;   /* C18: vui_ff_n keeps the focal clear */
+                }
             }
         }
     }
@@ -1939,13 +2128,13 @@ IMG_FN static void vui_hook(u32 kind, u32 *r)
          * repaint presses the shutter halfway, which the camera takes as the user acting, so the screen woke up
          * again and never reached standby. After a quiet spell the repaint now waits for a real half-press
          * (vui_wk_two = 2 until then); the power-up repaint below is unchanged. */
-        if (c->vui_wk_ms && ms - c->vui_wk_ms >= 2000u) { c->vui_wk_due = (ms + 600u) | 1u; set = 1u; c->vui_wk_st += 1u; c->vui_wk_two = 2u; }
+        if (c->vui_wk_ms && (s32_v)(ms - c->vui_wk_ms) >= 2000) { c->vui_wk_due = (ms + 600u) | 1u; set = 1u; c->vui_wk_st += 1u; c->vui_wk_two = 2u; }
 #else
-        if (c->vui_wk_ms && ms - c->vui_wk_ms >= 2000u) { c->vui_wk_due = (ms + 600u) | 1u; set = 1u; c->vui_wk_st += 1u; c->vui_wk_two = 1u; }
+        if (c->vui_wk_ms && (s32_v)(ms - c->vui_wk_ms) >= 2000) { c->vui_wk_due = (ms + 600u) | 1u; set = 1u; c->vui_wk_st += 1u; c->vui_wk_two = 1u; }
 #endif
         else if (!c->vui_wk_ms) { c->vui_wk_due = (ms + 1500u) | 1u; set = 1u; c->vui_wk_st += 1u; c->vui_wk_two = 1u; }   /* group 117: start-up and wake (record 01) */
         if (set) c->vui_wk_t0 = ms;
-        c->vui_wk_ms = ms | 1u;
+        c->vui_wk_ms = ms ? ms : 1u;
         (void)set;
 #ifdef B50_WAKE_USER
         if (kind == VUI_K_KEY && r[0] == 0x13u && !c->vui_half && c->vui_wk_two == 2u) c->vui_wk_two = 1u;   /* a real half-press */
@@ -1971,7 +2160,15 @@ IMG_FN static void vui_hook(u32 kind, u32 *r)
                 b[1] < d[1] + d[3] && d[1] < b[1] + b[3]) c->vui_hist_dirty = 1u;
         }
     }
-    if (!c->vui) { c->vui_t_ori = 0u; return; }
+    if (!c->vui) {
+        c->vui_t_ori = 0u;
+        if (c->bat_on && (kind == VUI_K_IMAGE || kind == VUI_K_CLEAR)) {
+            /* A cached portrait position cannot be reused after disabling rotation. */
+            if (c->vui_bat_k & 6u) c->vui_bat_k = 0u;
+            c79_battery(c, kind, r, *(volatile u8 *)VUI_APP, *(volatile u8 *)VUI_UI, 0u, 0u, 0u);
+        }
+        return;
+    }
 #ifdef VUI_DIAG_FOCUS
     if (c->vui_tp_fn && *(volatile u32 *)(VUI_TP_PAGE + 0x24u)) {   /* group 91: wrap the touch page's root */
         u32 root = *(volatile u32 *)(VUI_TP_PAGE + 0x0Cu);
@@ -2168,7 +2365,7 @@ IMG_FN static void vui_hook(u32 kind, u32 *r)
 #ifdef B50_WAKE_USER
         c->vui_wk_two != 2u &&
 #endif
-        (!c->vui_wk_key || *(volatile u32 *)CM_MS_CLOCK - c->vui_wk_key >= 1000u)) {   /* group 116; 117: no key for 1 s */
+        (!c->vui_wk_key || (s32_v)(*(volatile u32 *)CM_MS_CLOCK - c->vui_wk_key) >= 1000)) {   /* group 116; 117: no key for 1 s */
         c->vui_wk_due = 0u;
         if (c->vui_bat_seen && (s32_v)(c->vui_bat_seen - c->vui_wk_t0) >= 0) {   /* the battery is up: nothing to repaint */
             c->vui_wk_two = 0u;
@@ -2182,42 +2379,7 @@ IMG_FN static void vui_hook(u32 kind, u32 *r)
         vui_repaint(c);
         }
     }
-    if (app == 3u && ui == 0u && !sub && kind == VUI_K_IMAGE && r[0] &&
-        *(volatile u8 *)VUI_TARGET == VUI_TARGET_OSD) {   /* group 115: the battery icon with its percent */
-        const u8 *d = (const u8 *)r[0];
-        s32_v x = *(const signed short *)(d + 0x18), y = *(const signed short *)(d + 0x1A);
-        u32 pc = *(volatile u32 *)VUI_BAT_PCT;
-        if (x < 80 && y >= 392 && y < 430 && *(const u16 *)(d + 0x14) == 60u && *(const u16 *)(d + 0x16) == 32u)
-            c->vui_bat_seen = *(volatile u32 *)CM_MS_CLOCK | 1u;   /* group 118: the stock drew the battery */
-        if (c->bat_on && x < 80 && y >= 392 && y < 430 && *(const u16 *)(d + 0x14) == 60u && *(const u16 *)(d + 0x16) == 32u &&
-            pc <= 100u) {
-            r[0] = 0u;                         /* both stock calls (outline, icon): the module draws it */
-            if (*(const u32 *)(d + 0x20) != 0x000000FFu) {
-                u32 o = active ? ori : 0u;
-                if (o) { x += 416; y += 60; }  /* as vui_locate_lv places the battery */
-                vui_bat_draw(c, o, x, y, pc);
-                c->vui_bat_xy = ((u32)x & 0xFFFFu) | ((u32)y << 16);
-                c->vui_bat_k = 1u | o << 1 | (u32)*(volatile u8 *)VUI_DISP_PAGE << 8;
-                c->vui_bat_st = c->vui_state; c->vui_bat_pc = pc;
-                c->vui_bat_ms = *(volatile u32 *)CM_MS_CLOCK;
-            }
-            return;
-        }
-    }
-    if (kind == VUI_K_CLEAR && app == 3u && ui == 0u && !sub && c->bat_on && (c->vui_bat_k & 1u) &&
-        *(volatile u8 *)VUI_TARGET == VUI_TARGET_OSD &&
-        *(volatile u32 *)CM_MS_CLOCK - c->vui_bat_ms >= 1000u) {   /* group 115: a new charge, the icon still up */
-        u32 pc = *(volatile u32 *)VUI_BAT_PCT, o = (c->vui_bat_k >> 1) & 3u;
-        c->vui_bat_ms = *(volatile u32 *)CM_MS_CLOCK;
-        if (c->vui_state != c->vui_bat_st || ((c->vui_bat_k >> 8) & 0xFFu) != *(volatile u8 *)VUI_DISP_PAGE)
-            c->vui_bat_k = 0u;                 /* another layout or page: wait for the stock to draw it again */
-        else if (pc <= 100u && pc != c->vui_bat_pc) {
-            s32_v bx = (s32_v)(signed short)(c->vui_bat_xy & 0xFFFFu), by = (s32_v)(c->vui_bat_xy >> 16);
-            vui_bat_rect(c, VUI_CLEAR_FN, o, bx, by, 60, 32, 0u);
-            vui_bat_draw(c, o, bx, by, pc);
-            c->vui_bat_pc = pc;
-        }
-    }
+    if (c79_battery(c, kind, r, app, ui, sub, active, ori)) return;
     if (app == 3u && ui == 0u && !sub && kind == VUI_K_IMAGE && r[0] && active &&
         !vui_is_focus_color(*(const u32 *)(r[0] + 0x20u))) vui_ic_note(c, (const u8 *)r[0]);   /* group 96 */
 #ifdef VUI_TEST_IMG3
@@ -2342,10 +2504,32 @@ IMG_FN static void vui_hook(u32 kind, u32 *r)
 #ifdef A84_FW
 /* A84m: the module entry behind vui_common. The photo-aspect stubs (kinds 19-23, A85m 24) get aspect_fw.inc's value back in
  * r0 (hpvw: 0 = handled); every other kind goes to vui_hook as before (their stubs ignore r0). */
+#ifdef IMENU_P2
+#include "imenu_page2.inc"
+#endif
 IMG_FN static u32 vui_entry(u32 kind, u32 *r)
 {
+    if (kind >= DXOFF_FIRST && kind <= DXOFF_LAST) return kind;   /* C139: stock 4K sizes */
+#ifdef LUT_LV
+    if (kind == LV_KIND) return lut_lv_mipu(cm_get(), r);   /* B108 firmware, live-view apply */
+#endif
+#ifdef IMENU_P2
+    if (kind >= IMENU_FIRST && kind <= IMENU_LAST) return imenu_vui(cm_get(), kind, r);
+#endif
+#ifdef SKIN_F1
+    f1_event(cm_get(), kind, r);
+#ifdef SKIN_F2
+    if (kind == F2_KIND) { f2_shot(cm_get(), r); return kind; }   /* F2 firmware hook: never reaches vui_hook */
+#endif
+#endif
     if (kind >= AF_K_CFG && kind <= AF_K_LAST) return af_hook(kind, r);   /* B2 (-DB2_LVSZ): 28 */
+#ifdef LIVE_PHOTO
+    if (lp_vui_suppress(cm_get(), kind, r)) return kind;
+#endif
     vui_hook(kind, r);
+#ifdef LIVE_PHOTO
+    if (kind == VUI_K_CLEAR && *(volatile u8 *)VUI_TARGET == VUI_TARGET_OSD) lp_vui_toast(cm_get());
+#endif
     return kind;
 }
 #endif

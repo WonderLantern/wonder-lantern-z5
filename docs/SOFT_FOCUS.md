@@ -2,7 +2,7 @@
 
 本文档介绍 Z5 Extensions 机内柔光滤镜（白柔 White Mist / 黑柔 Black Mist）的光学模型、网格模糊算法与源码实现。
 
-> 对应源码：`src/card_module/soft_focus/soft_core.h`、`src/card_module/soft_focus/soft_site.inc`、`src/card_module/lut/lut_site.inc`
+> 对应源码：`src/card_module/soft_core.h`、`src/card_module/soft_site.inc`、`src/card_module/lut_site.inc`
 
 ---
 

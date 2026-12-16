@@ -10,6 +10,9 @@ typedef struct {
     u32 before_level;  /* retained card-module callback; no firmware patch or copied transient code */
     u32 level_next, level_fraction, level_armed;
     u32 level_start, level_frames, level_last, level_gap, level_hz, level_gap_max;
+    u32 level_moved, level_seen_ok, level_slow_steps;   /* C9: adaptive 60/30 Hz refresh */
+    u32 lvl_units[3], lvl_ok, lvl_changed, lvl_requests;  /* C11: drawn-level change requests */
+    signed short level_seen[6][4];
     u32 diag_start, diag_counts[4], diag_max[4], diag_rates[4], diag_costs[4];
     u32 diag_custom_ms;
     u32 walk_tick, walk_own_ms, walk_tracking, walk_delay;

@@ -1,8 +1,10 @@
 # 机内 3D LUT 与实时取景预览（B86–B99 / B108）实现原理与源码导览
 
+> C140 起拍照改用 `.L84` 直查表，取景预览重新拟合，见 [LUT_L84.md](LUT_L84.md)。本文描述 B86–B113 的 `.WL3` 引擎，旧文件在 C140 中仍可读取。
+
 本文档介绍 Z5 Extensions 机内 3D LUT 成片引擎（`lut_core.h` / `lut_site.inc`）与 **B108 实时取景 MIPU 拟合预览**（`lut_lv.h` / `lut_lv.inc`）的实现原理与核心代码。普通用户使用指南请见 [LUT_GUIDE.md](LUT_GUIDE.md)。
 
-> 对应源码：`src/card_module/lut/lut_core.h`、`lut_lv.h`、`lut_lv.inc`、`lut_site.inc`、`lut_popup.inc`
+> 对应源码：`src/card_module/lut_core.h`、`lut_lv.h`、`lut_lv.inc`、`lut_site.inc`、`lut_popup.inc`
 
 ---
 

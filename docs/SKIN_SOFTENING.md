@@ -2,7 +2,7 @@
 
 本文档介绍 Z5 Extensions 中「图像效果 → 美颜磨皮」（B84 / F5）的完整实现流程与核心算法，供社区开发者参考。
 
-> 对应源码：`src/card_module/skin_softening/f5_core.h`、`src/card_module/skin_softening/f5_soften.inc`
+> 对应源码：`src/card_module/f5_core.h`、`src/card_module/f5_soften.inc`
 
 ---
 

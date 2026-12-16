@@ -8,7 +8,7 @@
  * plus copies of both tables with entry 2 replaced, and points the two RAM words at the copies. Firmware and
  * stock font data are unchanged; without the module the stock font is used. Any check failing leaves the stock
  * tables in place. Glyphs: Noto Sans CJK SC Regular 2.004 (SIL OFL 1.1), converted by research/fonts.
- * Record at DIAG 0x36300: 'FNT1', status (1 = installed, other = why not), font copy, its size, glyph count. */
+ * Record at DIAG 0x36300: 'FNT1', status (1 = installed, 7 = firmware font already has them (B56), other = why not), font copy, its size, glyph count. */
 #define FX_TABLE_SLOT  0xC1D9178Cu
 #define FX_SIZE_SLOT   0xC1D91790u
 #define FX_STOCK_TABLE 0x10A0643Cu
@@ -55,6 +55,24 @@ FX_FN u32 fx_size(const u8 *blob, u32 size, u32 n, u32 rec_bytes)
     }
     if (cursor != features) return 0u;
     return size + 6u * n + 8u + 2u * n + rec_bytes;
+}
+
+/* B56: 1 if every code point of cp[] is already in the primary character map of `blob` (a font that passed
+ * fx_size). A MAIN whose font 2 was regrown in firmware (research/fonts/repack_fonts.py) already carries the
+ * glyphs; extending it again would duplicate map entries and copy a 1.3 MB font to the heap. */
+FX_FN u32 fx_has_all(const u8 *blob, const u16 *cp, u32 n)
+{
+    u32 primary = 0x46u + 5u * (fx_rd16(blob + 0x40) - 1u), count = fx_rd16(blob + primary);
+    for (u32 k = 0; k < n; ++k) {
+        u32 found = 0u;
+        for (u32 i = 0; i < count && !found; ++i) {
+            const u8 *e = blob + primary + 2u + 6u * i;
+            u32 first = fx_rd16(e), run = fx_rd16(e + 4u);
+            if (cp[k] >= first && cp[k] < first + run) found = 1u;
+        }
+        if (!found) return 0u;
+    }
+    return 1u;
 }
 
 /* Build the extended font into `out` (fx_size bytes). The new code points must be sorted and absent. */
@@ -112,7 +130,9 @@ IMG_FN static void fx_install(cm_t *c)
         const u8 *blob = (const u8 *)table[FX_FONT];
         total = fx_size(blob, sizes[FX_FONT], FX_COUNT, FX_REC_BYTES);
         if (!total) status = 4u;                               /* font 2 is not the expected layout */
-        else {
+        else if (fx_has_all(blob, fx_cp, FX_COUNT)) {
+            status = 7u; total = 0u;                           /* B56: firmware font 2 already has them */
+        } else {
             font = (u8 *)FW(alloc_fn, FW_ALLOC)(total + 3u + 2u * 4u * FX_FONTS, 0);
             if (!font) status = 5u;
             else {
@@ -138,6 +158,7 @@ IMG_FN static void fx_install(cm_t *c)
 
 IMG_FN static u32 fx_ready(cm_t *c)
 {
-    return c->dg_buf && ((volatile u32 *)(c->dg_buf + FX_LOG_OFF))[1] == 1u;
+    u32 st = c->dg_buf ? ((volatile u32 *)(c->dg_buf + FX_LOG_OFF))[1] : 0u;
+    return st == 1u || st == 7u;                                /* 7: the firmware font has the glyphs */
 }
 #endif

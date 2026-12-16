@@ -81,7 +81,12 @@ IMG_FN static void burst_step(cm_t *c)
         }
     }
 #endif
+#ifdef B82_HOLD
+    /* B82: bit 7 asks the B82 firmware gate (0x1027F140) to keep the live layer during bursts. */
+    burst_words(c, (active ? BURST_FLAG_BITS : 0u) | BURST_EXTRA_BITS | (c->date_stamp_drive & 0x80u));
+#else
     burst_words(c, (active ? BURST_FLAG_BITS : 0u) | BURST_EXTRA_BITS);
+#endif
     /* L56: no camera-setting access from this task. Writing 0x112C here (L53 every 0.5 s, L54 once)
      * hangs the camera at power-on (emulator: start never completes; camera: shutter locked). */
 }
@@ -296,21 +301,42 @@ IMG_FN static void bulb_step(cm_t *c)
     }
 #endif
     if (q[1] == 1u && (s32)(now - q[2]) >= 0) {
-        if (bt_mode() != 2u) { q[9] = 0xBAD00000u | bt_mode(); q[1] = 3u; return; }
+        if (bt_mode() != 2u) {
+            if (__sync_bool_compare_and_swap((u32 *)&q[1], 1u, 3u)) q[9] = 0xBAD00000u | bt_mode();
+            return;
+        }
+        /* C116 (audit N06): the task owns the run while it waits in the firmware (state 5); the menu only asks it
+         * to stop. A cancel that came first wins (the swap fails). */
+        if (!__sync_bool_compare_and_swap((u32 *)&q[1], 1u, 5u)) return;
 #ifdef BULB_MENU
         for (u32 i = 3u; i <= 8u; i++) q[i] = 0u;   /* per-shot words (A55: a series reuses the block) */
 #endif
 #ifdef BULB_PCMODE
-        q[10] = pc_mode(1u);                   /* 0xDE8: switch to computer control first */
+        q[10] = pc_mode(1u);
+        if ((PCM_PROP(0x2400u)&255u)!=1u) {
+            bt_end_series(c,q,0xBAD10000u); return;
+        }                   /* 0xDE8: switch to computer control first */
+#ifdef BULB_MENU
+        if (BTP(c)->stop) {                     /* C116: stopped while switching: no start */
+            BTP(c)->stop = 0u;
+            if (q[10]!=0x10001u) q[11]=pc_mode(0u);
+            bt_end_series(c, q, 0x5E000000u | BTP(c)->done);
+            return;
+        }
+#endif
         now = *(volatile u32 *)CM_MS_CLOCK;
 #endif
         q[2] = now;
-        q[1] = 2u;
 #ifdef BULB_FULLEXEC
         q[3] = bulb_exec();
+        if ((q[3]>>16)!=0x2001u) {
+            if (q[10]!=0x10001u) q[11]=pc_mode(0u);
+            bt_end_series(c,q,q[3]); return;
+        }
 #else
         q[3] = ((u32 (*)(u32, u32))BT_START)(BT_SESSION, *(volatile u32 *)BT_PARAM);
 #endif
+        q[1] = 2u;                              /* C116: published once the start has returned */
 #ifdef BULB_MENU
         {
             volatile u32 *g = bt_log(c);
@@ -329,15 +355,11 @@ IMG_FN static void bulb_step(cm_t *c)
             q[9] = 0x35000000u | *(volatile u8 *)0xC18A84E4u | (*(volatile u32 *)0xC18A7EE4u << 4);
         if (now - q[2] >= BT_RUN_MS(c)) {
             u32 z = 0u;
-#ifdef BULB_MENU
-            u32 stopped = BTP(c)->stop;
-            BTP(c)->stop = 0u;
-#endif
+            q[1] = 5u;                          /* C116: still the task's until the bookkeeping below is done */
             q[4] = ((u32 (*)(u32 *))BT_END)(&z);
             q[7] = now;
-            q[1] = 3u;
 #ifdef BULB_PCMODE
-            q[11] = pc_mode(0u);               /* 0xDEC: back from computer control */
+            q[11] = q[10]==0x10001u ? 0x10001u : pc_mode(0u);               /* 0xDEC: back from computer control */
 #endif
 #ifdef BULB_MENU
             {
@@ -347,8 +369,13 @@ IMG_FN static void bulb_step(cm_t *c)
             BTP(c)->done += 1u;
             BTP(c)->wait_from = *(volatile u32 *)CM_MS_CLOCK;
             BTP(c)->ready = 0u;
+            u32 stopped = BTP(c)->stop;         /* C116: read after the firmware waits */
+            BTP(c)->stop = 0u;
             if (stopped) bt_end_series(c, q, 0x5E000000u | BTP(c)->done);
             else if (BTP(c)->done < BTP(c)->total) q[1] = 4u;   /* A55: next shot after the interval */
+            else q[1] = 3u;
+#else
+            q[1] = 3u;
 #endif
         }
     } else if (q[1] == 3u && q[7] && !q[8] && now - q[7] >= 1000u) {
@@ -522,7 +549,7 @@ IMG_FN static void bt_kind(cm_t *c)
 IMG_FN static void bt_labels_en(cm_t *c)
 {
     char b[40];
-    u32 n = 0, ph = BTP(c)->q[1];
+    u32 n = 0, ph = BTP(c)->q[1] == 5u ? 2u : BTP(c)->q[1];   /* C116: 5 = task busy, shown as running */
     en_w(b, &n, 0x656D6954u); en_w(b, &n, 0x75422064u); en_w(b, &n, 0x203A626Cu); bt_time_en(c, b, &n);
     bt_times(c, 0, b, &n);
     bt_set_en(b, n, BT_SLOT_ENTRY);                                   /* "Timed Bulb: h:mm:ss x10" */
@@ -564,7 +591,7 @@ IMG_FN static void bt_labels(cm_t *c)
     bt_kind(c);
     if (!c->hans) { bt_labels_en(c); return; }
     u16 b[24];
-    u32 n = 0, ph = BTP(c)->q[1];
+    u32 n = 0, ph = BTP(c)->q[1] == 5u ? 2u : BTP(c)->q[1];   /* C116: 5 = task busy, shown as running */
     bt_name(b, &n); hz_put(b, &n, 0xFF1Au); bt_time(c, b, &n); bt_times(c, b, 0, &n);
     bt_set(b, n, BT_SLOT_ENTRY);
     n = 0;
@@ -636,7 +663,7 @@ IMG_FN static void bt_adjust(u32 field, u32 up)
 {
     cm_t *c = cm_get();
     if (!c || !BTP(c) || !cfg_ready(c)) return;
-    if (BTP(c)->q[1] != 1u && BTP(c)->q[1] != 2u && BTP(c)->q[1] != 4u) {   /* fixed while a run is on */
+    if (BTP(c)->q[1] != 1u && BTP(c)->q[1] != 2u && BTP(c)->q[1] != 4u && BTP(c)->q[1] != 5u) {   /* fixed while a run is on */
         u32 *v = field == 0u ? &BTP(c)->h : field == 1u ? &BTP(c)->m : field == 2u ? &BTP(c)->s :
                  field == 3u ? &BTP(c)->cnt_i : &BTP(c)->gap_i;
         u32 max = field == 0u ? 23u : field <= 2u ? 59u : 31u;   /* A55: shot / interval steps 0..31 */
@@ -665,9 +692,9 @@ IMG_FN static u32 bt_start_ok(u32 a0, u32 a1, u32 a2, u32 a3)
     (void)a0; (void)a1; (void)a2; (void)a3;
     if (!c || !BTP(c)) return 0;
     volatile u32 *q = BTP(c)->q;
-    if (q[1] == 1u && !BTP(c)->done) {
-        q[1] = 0u;                             /* cancel before the start */
-    } else if (q[1] == 1u || q[1] == 2u || q[1] == 4u) {
+    if (q[1] == 1u && !BTP(c)->done && __sync_bool_compare_and_swap((u32 *)&q[1], 1u, 0u)) {
+        BTP(c)->close_at = 0u;                 /* cancel before the start; C116 (R07): no half press afterwards */
+    } else if (q[1] == 1u || q[1] == 2u || q[1] == 4u || q[1] == 5u) {
         BTP(c)->stop = 1u;                       /* end now (next task pass); A55: no further shots */
     } else if (!cfg_ready(c)) {
         return 0;
@@ -714,16 +741,34 @@ IMG_FN static u32 bt_start_ok(u32 a0, u32 a1, u32 a2, u32 a3)
 
 
 
+#ifdef LV_PCKICK
+IMG_FN static void lut_lv_kick(cm_t *c);
+#endif
+
 IMG_FN static void burst_task(u32 unused)
 {
     (void)unused;
     for (;;) {
         cm_t *c = cm_get();
         if (c) { burst_step(c); c->burst_tick += 1u; }
+        if (c && BTP(c) && BTP(c)->clip_old &&
+            *(volatile u32 *)CM_MS_CLOCK - BTP(c)->clip_old_t >= 3000u) {   /* C116: deferred sound buffer */
+            u32 p = __atomic_exchange_n(&BTP(c)->clip_old, 0u, __ATOMIC_ACQ_REL);
+            if (p) FW(free_fn, FW_FREE)((void *)p);
+        }
+#ifdef LIVE_PHOTO
+        if (c) lp_watch(c);
+#endif
+#ifdef PXS_CAPTURE
+        if (c) pxs_watch(c);
+#endif
+#ifdef LV_PCKICK
+        if (c && c->phase == PH_DONE) lut_lv_kick(c);
+#endif
 #if defined(ASYNC_CLIP_LOAD) && defined(BULB_MENU)
         if (c && BTP(c) && BTP(c)->clip_pending && c->phase == PH_DONE && c->burst_tick >= 4u) {
             BTP(c)->clip_pending = 0u;
-            if (c->on && !c->len) c->err = load_clip(c);
+            if ((c->on || c->snd_mech) && !c->len) c->err = load_clip(c);
         }
 #endif
 #ifdef BULB_TIMER_MS
