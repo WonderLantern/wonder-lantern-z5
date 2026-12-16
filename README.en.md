@@ -17,12 +17,9 @@
 > Full steps: [Going back to stock](#going-back-to-stock-use-the-stock-main-file-not-nikons-full-package).
 
 > [!TIP]
-> ### 🔧 [Technical Notes (B113 → C140) →](docs/NEW_FEATURES_B113_TO_C140.md) · 📖 [LUT Guide →](docs/LUT_GUIDE.md)
-> Current release: **C140** (firmware **C125** + card module **C140**). The illustrated PDF manuals (`docs/manual/`) are in Chinese only for now.
+> ### 📖 [Guide (PDF)](docs/manual/en/Z5-C140-Guide.pdf) · [Features (PDF)](docs/manual/en/Z5-C140-Features.pdf) · 🔧 [Technical Notes (B113 → C140) →](docs/NEW_FEATURES_B113_TO_C140.md)
+> Current release: **C140** (firmware **C125** + card module **C140**), **tested on the author's camera**.
 > **Rescue (SAPP):** a broken MAIN firmware can be repaired without opening the camera; see [WonderLantern/z5-sapp-rescue](https://github.com/WonderLantern/z5-sapp-rescue).
-
-> [!WARNING]
-> **C140 is a merged build and has not been fully tested as a whole on the author's camera** (`camera_verified: false`). Its parts were tested on the camera separately: the C125 firmware, Live Photo (S98), pixel shift with the PC merge tool, and wide-area face AF. The merged module was checked offline and in the emulator only. If you prefer a fully tested set, stay on B113.
 
 [简体中文](README.md) · **English**
 
@@ -38,8 +35,8 @@ From the **[C140 release page](https://github.com/WonderLantern/wonder-lantern-z
 
 | Download | Description |
 | --- | --- |
-| **[`Z5Extensions-EN.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5Extensions-EN.exe)** | **Windows standalone installer (English, no Python needed)**: select your official `Z_5_0150.bin` to generate the C125 firmware, the C140 card module, 10 starter LUTs, the LUT converter, the pixel shift merge tool, the PDF manuals (Chinese), the shutter sound converter and the stock-MAIN restore file |
-| **[`Z5Extensions.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5Extensions.exe)** | Same, Chinese interface and folder names |
+| **[`Z5Extensions-EN.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5Extensions-EN.exe)** | **Windows standalone installer (English, no Python needed)**: select your official `Z_5_0150.bin` to generate the C125 firmware, the C140 card module, 10 starter LUTs, the LUT converter, the pixel shift merge tool, the English PDF manuals (Guide, Features), the shutter sound converter and the stock-MAIN restore file |
+| **[`Z5Extensions.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5Extensions.exe)** | Same, Chinese interface, folder names and PDF manuals |
 | **[`Z5PixelShiftMerge.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5PixelShiftMerge.exe)** | Pixel shift merge tool for Windows (also inside the installer's output) |
 | **[`Z5-LUT-100-L84.zip`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5-LUT-100-L84.zip)** | 100 in-camera LUT presets (`.L84`) with an offline `index.html` gallery |
 
@@ -55,13 +52,13 @@ From the **[C140 release page](https://github.com/WonderLantern/wonder-lantern-z
 
 | Feature | Description | Camera tested |
 | --- | --- | --- |
-| 🆕 Live Photo | Photo shooting menu → Live Photo: a half-press pre-records 1080p video; after the shutter the photo and the clip are merged into one `LVP_xxxx.JPG` (Samsung / Google Motion Photo format). Holding the half-press for 3 s can take the shot automatically. See [docs/LIVE_PHOTO.md](docs/LIVE_PHOTO.md) (Chinese) | S98 tested on camera; the new C140 exit guards are not |
-| 🆕 Pixel shift + PC merge | Photo shooting menu → Pixel shift: 4 / 8 / 16 / 24 shots; 16 shots ≈ 48 MP, 24 shots ≈ 96 MP. **By default it only shoots NEFs; merge them on the PC with `Z5PixelShiftMerge.exe`** (byte-identical to the in-camera merge, ~1 s for 8 shots), or choose an in-camera DNG / JPG merge. FX only, use a tripod. See [docs/PIXEL_SHIFT.md](docs/PIXEL_SHIFT.md) (Chinese) | Capture and in-camera merge tested; PC tool matches the camera |
-| 🆕 New LUT engine (L84, 16 slots) | `.L84` 4 MiB direct tables, graded on both cores in tiles; live-view preview refitted to the hardware slot order (offline mean ΔE 6.49 → ~3.8); 10 starter LUTs, a 100-preset library and a new offline converter. See [LUT Guide](docs/LUT_GUIDE.md) · [Engine](docs/LUT_L84.md) (Chinese) | Live-view hook tested; L84 photo path and new fit `camera_verified: false` |
+| 🆕 Live Photo | Photo shooting menu → Live Photo: a half-press pre-records 1080p video; after the shutter the photo and the clip are merged into one `LVP_xxxx.JPG` (Samsung / Google Motion Photo format). Holding the half-press for 3 s can take the shot automatically. See [docs/LIVE_PHOTO.md](docs/LIVE_PHOTO.md) (Chinese) | **Tested on author's camera** (C140) |
+| 🆕 Pixel shift + PC merge | Photo shooting menu → Pixel shift: 4 / 8 / 16 / 24 shots; 16 shots ≈ 48 MP, 24 shots ≈ 96 MP. **By default it only shoots NEFs; merge them on the PC with `Z5PixelShiftMerge.exe`** (byte-identical to the in-camera merge, ~1 s for 8 shots), or choose an in-camera DNG / JPG merge. FX only, use a tripod. See [docs/PIXEL_SHIFT.md](docs/PIXEL_SHIFT.md) (Chinese) | **Tested on author's camera** (C140); PC tool matches the camera |
+| 🆕 New LUT engine (L84, 16 slots) | `.L84` 4 MiB direct tables, graded on both cores in tiles; live-view preview refitted to the hardware slot order (offline mean ΔE 6.49 → ~3.8); 10 starter LUTs, a 100-preset library and a new offline converter. See [LUT Guide](docs/LUT_GUIDE.md) · [Engine](docs/LUT_L84.md) (Chinese) | **Tested on author's camera** (C140) |
 | 🆕 Soft focus in live view | White / black mist visible in live view | Tested (B126) |
 | 🆕 Wide-area face: real AF target and focus-point record | In wide-area S/L with a face found, the lens now focuses on the face box and playback shows the focus point on the face. See [docs/WIDE_AREA_AF.md](docs/WIDE_AREA_AF.md) | **Tested on author's camera** (C121) |
-| 🆕 Settings file on a new card | Without `SHUTTER\MENU.DAT`, the first press on an extension switch creates it (everything off) | `camera_verified: false` |
-| 🆕 Fixes | Focal length overlap when zoomed, battery display after portrait off, shutter sound repeat / switching, standby wake, i-menu backup (`SHUTTER\Z5IMENU.BAK`), timed bulb state | Partly tested |
+| 🆕 Settings file on a new card | Without `SHUTTER\MENU.DAT`, the first press on an extension switch creates it (everything off) | **Tested on author's camera** (C140) |
+| 🆕 Fixes | Focal length overlap when zoomed, battery display after portrait off, shutter sound repeat / switching, standby wake, i-menu backup (`SHUTTER\Z5IMENU.BAK`), timed bulb state | **Tested on author's camera** (C140) |
 | Wide-area AF (L/S) subject detection | In-box face / eye / animal detection in wide-area AF (Custom Setting `a4`), sticky tracking, stabilisation, dropout hold, native face-box colours | **Tested** (B65) |
 | Photo i-menu page 2 & dial strips | Second page (aspect, LUT, skin, soft focus, grain); LUT cell: rear dial = style, front dial = strength; `f1` list up to 42 rows | Tested (B107/B110/B112) |
 | Skin softening / Soft focus | Image effects → Skin softening (off/low/med/high); Soft focus (white/black mist 1–3) | **Tested** |
@@ -94,7 +91,7 @@ new-card-only\SHUTTER\          MENU.DAT (all extensions off) + 1.WAV .. 5.WAV
 new-card-only\Z5LOG\            20 test-record slots
 Z5-LUT-Converter.html           offline LUT converter (.cube / .3dl / HaldCLUT / old .WL3 → .L84)
 Z5PixelShiftMerge.exe           pixel shift merge tool
-Z5-C140-使用说明.pdf / 功能介绍.pdf  manuals (Chinese)
+Z5-C140-Guide.pdf / Features.pdf  illustrated manuals
 licenses\                       MIT licence of starter LUTs 1–9 (NextZ5)
 ShutterSoundConverter.exe etc.  shutter sound converter (GPL-2.0)
 restore-stock-MAIN (...)\       stock MAIN for going back to stock
@@ -117,7 +114,6 @@ Command line (Python 3.10+): `python patch.py --source Z_5_0150.bin --output out
 
 ## Known issues
 
-- **C140 as a whole is not fully camera-tested**; see the warning at the top.
 - Live Photo and pixel shift cannot be used together. `LVP_` files are not visible over USB (MTP); use a card reader.
 - Live Photo saving takes about 3 s; a half-press in that time does not start a new pre-roll. If the encoder misbehaves, the screen keeps showing ERR; if it does not clear, switch the camera off and on.
 - The PC merge tool reads FX, 14-bit, uncompressed NEFs only; the camera switches to that for the run and restores your setting afterwards.
@@ -149,7 +145,7 @@ Use `EG165050.BIN` inside the installer's `restore-stock-MAIN` folder (SHA-256 `
 | `tools/pixel_shift_merge/` | Pixel shift PC merge tool source and prebuilt program |
 | `tools/lut_converter/` | Offline LUT converter (single web page) |
 | `tools/windows_packager/` | Standalone Windows installer source |
-| `docs/` | [B113→C140 notes](docs/NEW_FEATURES_B113_TO_C140.md), [Live Photo](docs/LIVE_PHOTO.md), [Pixel shift](docs/PIXEL_SHIFT.md), [L84 LUT](docs/LUT_L84.md), [LUT Guide](docs/LUT_GUIDE.md), [Wide-area AF](docs/WIDE_AREA_AF.md), [B52→B113 notes](docs/NEW_FEATURES_B52_TO_B113.md), PDF manuals (`docs/manual/`) and the earlier feature documents |
+| `docs/` | [B113→C140 notes](docs/NEW_FEATURES_B113_TO_C140.md), [Live Photo](docs/LIVE_PHOTO.md), [Pixel shift](docs/PIXEL_SHIFT.md), [L84 LUT](docs/LUT_L84.md), [LUT Guide](docs/LUT_GUIDE.md), [Wide-area AF](docs/WIDE_AREA_AF.md), [B52→B113 notes](docs/NEW_FEATURES_B52_TO_B113.md), PDF manuals (`docs/manual/`, English in `docs/manual/en/`) and the earlier feature documents |
 
 ---
 

@@ -857,7 +857,9 @@
   "tools/lut_converter/Z5-LUT-Converter.html": "d387e572aada0d2482ef3edb5e6d5207f460839667f69752266030a224fa81ea",
   "tools/pixel_shift_merge/Z5PixelShiftMerge.exe": "70304038d750d3ddf3c8d423cdf3153321e147601e60f3518d9650e0fe753c74",
   "licenses/LUT-NextZ5-MIT.txt": "0e93efe384092d64ee6960b9900cd614a48f9cf5f5561487edce5e29dbce5569",
-  "docs/manual/Z5-C140-使用说明.pdf": "7a1cf06a24df961e66ca555a752e14058fa80c635cec9c20a0dddbaf6c744428",
-  "docs/manual/Z5-C140-功能介绍.pdf": "b1f67affd7dfd48f452b283ed526e1cc4ceb8753f880fac758f165ca0b7325d6"
+  "docs/manual/Z5-C140-使用说明.pdf": "b56f95f4af3c06f5b50649f651c82bc56bc0e2e2961f9507198f7d95ebbb5a67",
+  "docs/manual/Z5-C140-功能介绍.pdf": "419db11a4b03e233ef58041370d570648e5fcd4b87c0c0bd95555ffe177ab977",
+  "docs/manual/en/Z5-C140-Guide.pdf": "f3896bc2883d2362758ce57fea42d39753a02f2112f77ab4cde5f07d7467926f",
+  "docs/manual/en/Z5-C140-Features.pdf": "eadd8dc5abc2aa1be1a38db15bcccb9441445a7b892d0b104b5768c40de0dfaa"
  }
 }

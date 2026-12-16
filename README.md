@@ -18,11 +18,8 @@
 
 > [!TIP]
 > ### 📖 [使用说明 PDF](docs/manual/Z5-C140-使用说明.pdf) · [功能介绍 PDF](docs/manual/Z5-C140-功能介绍.pdf) · 🔧 [B113 → C140 实现说明 →](docs/NEW_FEATURES_B113_TO_C140.md)
-> 当前发布版为 **C140**（固件 **C125** + 卡上模块 **C140**）。
+> 当前发布版为 **C140**（固件 **C125** + 卡上模块 **C140**），**作者已在相机上验证**。
 > **救砖（SAPP）**：MAIN 固件损坏可以不拆机救回，原理和方法见 [WonderLantern/z5-sapp-rescue](https://github.com/WonderLantern/z5-sapp-rescue)。
-
-> [!WARNING]
-> **C140 是合并版，作为一个整体还没有在作者相机上完整验收**（`camera_verified: false`）。其中各功能分别上过机：C125 固件、S98 实况照片、像素位移与电脑合成、宽区人脸对焦。合并后的模块只做了离线检查和模拟器测试。介意的话请继续使用 B113。
 
 **简体中文** · [English](README.en.md)
 
@@ -39,7 +36,7 @@
 | 下载文件 | 说明 |
 | --- | --- |
 | **[`Z5Extensions.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5Extensions.exe)** | **Windows 中文自动安装器**（无需安装 Python）：选择自备的原厂 `Z_5_0150.bin`，生成 C125 固件、C140 卡上模块、10 个起步 LUT、LUT 转换器、像素位移电脑合成工具、两份 PDF 说明、快门声音转换器和原厂 MAIN 恢复文件 |
-| **[`Z5Extensions-EN.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5Extensions-EN.exe)** | Windows 英文自动安装器（英文界面；PDF 说明目前只有中文） |
+| **[`Z5Extensions-EN.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5Extensions-EN.exe)** | Windows 英文自动安装器（英文界面，附英文 PDF 说明） |
 | **[`Z5PixelShiftMerge.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5PixelShiftMerge.exe)** | 像素位移电脑合成工具（单独下载；安装器输出里也有同一个文件） |
 | **[`Z5-LUT-100-L84.zip`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5-LUT-100-L84.zip)** | 100 种机内 LUT 预设（`.L84`）+ 离线预览网页 `index.html` |
 
@@ -55,13 +52,13 @@
 
 | 功能 | 说明 | 实机验证 |
 | --- | --- | --- |
-| 🆕 实况照片 | 照片拍摄菜单 → 实况照片：半按预录 1080p 视频，按下快门后照片与视频合成一个 `LVP_xxxx.JPG`（三星 / Google Motion Photo 格式），也可半按住满 3 秒自动拍。见[实现说明](docs/LIVE_PHOTO.md) | S98 实机通过；C140 新增的退出保护未上机 |
-| 🆕 像素位移 + 电脑合成 | 照片拍摄菜单 → 像素位移：4 / 8 / 16 / 24 张，16 张约 4800 万像素、24 张约 9600 万像素。**默认只拍 NEF，用随包的 `Z5PixelShiftMerge.exe` 在电脑上合成**（与机内合成结果逐字节相同，8 张约 1 秒），也可选机内合成 DNG / JPG。需要 FX 画幅、三脚架。见[实现说明](docs/PIXEL_SHIFT.md) | 拍摄与机内合成实机通过；电脑工具与相机结果一致 |
-| 🆕 LUT 新引擎（L84，16 槽） | `.L84` 4 MiB 直查表，拍照时双核分块处理；取景预览按硬件槽位顺序重新拟合（离线平均色差 6.49 → 约 3.8）；随包 10 个预设，另有 100 种预设库和新版离线转换器。见[使用指南](docs/LUT_GUIDE.md) · [实现原理](docs/LUT_L84.md) | 取景预览挂点实机通过；L84 拍照路径和新拟合 `camera_verified: false` |
+| 🆕 实况照片 | 照片拍摄菜单 → 实况照片：半按预录 1080p 视频，按下快门后照片与视频合成一个 `LVP_xxxx.JPG`（三星 / Google Motion Photo 格式），也可半按住满 3 秒自动拍。见[实现说明](docs/LIVE_PHOTO.md) | **作者实机测试通过**（C140） |
+| 🆕 像素位移 + 电脑合成 | 照片拍摄菜单 → 像素位移：4 / 8 / 16 / 24 张，16 张约 4800 万像素、24 张约 9600 万像素。**默认只拍 NEF，用随包的 `Z5PixelShiftMerge.exe` 在电脑上合成**（与机内合成结果逐字节相同，8 张约 1 秒），也可选机内合成 DNG / JPG。需要 FX 画幅、三脚架。见[实现说明](docs/PIXEL_SHIFT.md) | **作者实机测试通过**（C140）；电脑工具与相机结果一致 |
+| 🆕 LUT 新引擎（L84，16 槽） | `.L84` 4 MiB 直查表，拍照时双核分块处理；取景预览按硬件槽位顺序重新拟合（离线平均色差 6.49 → 约 3.8）；随包 10 个预设，另有 100 种预设库和新版离线转换器。见[使用指南](docs/LUT_GUIDE.md) · [实现原理](docs/LUT_L84.md) | **作者实机测试通过**（C140） |
 | 🆕 柔焦实时取景 | 白柔 / 黑柔在取景画面里就能看到效果 | B126 实机通过 |
 | 🆕 宽区人脸实际对焦与对焦点记录 | 宽区 S/L 识别到人脸时，相机真正按人脸框对焦；照片回放的对焦点落在人脸上。见[实现说明](docs/WIDE_AREA_AF.md) | **作者实机测试通过**（C121） |
-| 🆕 新卡设置文件 | 卡上没有 `SHUTTER\MENU.DAT` 时，第一次按扩展开关会自动建立（全部关闭） | `camera_verified: false` |
-| 🆕 修正 | 放大取景时焦距叠字、关闭竖拍后电量显示、快门声重复播放与切换、待机唤醒、i 菜单配置备份（`SHUTTER\Z5IMENU.BAK`）、定时 B 门状态 | 部分上机 |
+| 🆕 新卡设置文件 | 卡上没有 `SHUTTER\MENU.DAT` 时，第一次按扩展开关会自动建立（全部关闭） | **作者实机测试通过**（C140） |
+| 🆕 修正 | 放大取景时焦距叠字、关闭竖拍后电量显示、快门声重复播放与切换、待机唤醒、i 菜单配置备份（`SHUTTER\Z5IMENU.BAK`）、定时 B 门状态 | **作者实机测试通过**（C140） |
 | 宽区域 AF（L/S）框内识别 | 宽区 L/S 下识别框内人脸 / 眼部 / 动物（自定义设定 `a4`），跟踪 ID 粘滞、防抖、短暂丢失保持、原厂人脸框配色 | **作者实机测试通过**（B65） |
 | 照片 i 菜单第 2 页与拨轮条 | 第 2 页快捷格（画幅、LUT、美颜、柔焦、颗粒），LUT 格后拨轮选风格、前拨轮调强度；`f1` 列表扩到 42 行。见[说明](docs/IMENU_PAGE2_DIAL.md) | B107/B110/B112 实机通过 |
 | 人像美颜磨皮 | 图像效果 → 美颜磨皮：关 / 低 / 中 / 高。见[说明](docs/SKIN_SOFTENING.md) | **作者实机测试通过** |
@@ -106,7 +103,7 @@ Z5APP.BIN                       C140 卡上模块
 LUT\1.L84 ~ 10.L84              10 个起步 LUT
 新卡才用\SHUTTER\               MENU.DAT（全部扩展关闭）+ 1.WAV ~ 5.WAV
 新卡才用\Z5LOG\                 20 个测试记录槽位
-Z5-LUT转换器.html                离线 LUT 转换器（.cube / .3dl / HaldCLUT / 旧 .WL3 → .L84）
+Z5-C140-LUT转换器.html                离线 LUT 转换器（.cube / .3dl / HaldCLUT / 旧 .WL3 → .L84）
 Z5PixelShiftMerge.exe           像素位移电脑合成工具
 Z5-C140-使用说明.pdf / 功能介绍.pdf
 许可\                            随包 LUT 1–9 的 MIT 许可（NextZ5）
@@ -127,7 +124,7 @@ Z5-C140-使用说明.pdf / 功能介绍.pdf
 
 - 卡上 `LUT\1.L84` ～ `LUT\16.L84`，最多 16 个，必须用数字短文件名（风格名存在文件里，菜单照常显示名称）。
 - 100 种预设：下载 `Z5-LUT-100-L84.zip`，打开 `index.html` 挑选，复制后改名为 `1.L84` ～ `16.L84`。
-- 自己的 `.cube` / `.3dl` / HaldCLUT：用 `Z5-LUT转换器.html` 转换。
+- 自己的 `.cube` / `.3dl` / HaldCLUT：用 `Z5-C140-LUT转换器.html` 转换。
 - 菜单：设定菜单 → 扩展功能 → 图像效果 → LUT，或照片 i 菜单第 2 页。建议原厂优化校准设为标准或中性。
 
 详见 [docs/LUT_GUIDE.md](docs/LUT_GUIDE.md)。
@@ -144,7 +141,6 @@ Z5-C140-使用说明.pdf / 功能介绍.pdf
 
 ### 已知问题与注意事项
 
-- **C140 整体未完整上机验收**，见页首提示。
 - 实况照片与像素位移不能同时用（实况强制 16:9 取景流程，像素位移需要 FX）。`LVP_` 文件通过 USB 看不到，请用读卡器。
 - 实况照片保存约 3 秒，这段时间里再半按不会开始新的预录。编码器异常时屏幕保持 ERR，长时间不消失请关机重开。
 - 像素位移电脑工具只认 FX、14 位、无压缩 NEF；本版拍摄时会自动切换，拍完恢复。
@@ -187,7 +183,7 @@ Z5-C140-使用说明.pdf / 功能介绍.pdf
 | `tools/pixel_shift_merge/` | 像素位移电脑合成工具源码与预编译程序 |
 | `tools/lut_converter/` | 离线 LUT 转换器（单个网页） |
 | `tools/windows_packager/` | Windows 免安装自动安装器源码 |
-| `docs/` | [B113→C140 实现说明](docs/NEW_FEATURES_B113_TO_C140.md)、[实况照片](docs/LIVE_PHOTO.md)、[像素位移](docs/PIXEL_SHIFT.md)、[L84 LUT](docs/LUT_L84.md)、[LUT 使用指南](docs/LUT_GUIDE.md)、[宽区域 AF](docs/WIDE_AREA_AF.md)、[B52→B113 实现说明](docs/NEW_FEATURES_B52_TO_B113.md)、PDF 说明（`docs/manual/`）及各功能说明 |
+| `docs/` | [B113→C140 实现说明](docs/NEW_FEATURES_B113_TO_C140.md)、[实况照片](docs/LIVE_PHOTO.md)、[像素位移](docs/PIXEL_SHIFT.md)、[L84 LUT](docs/LUT_L84.md)、[LUT 使用指南](docs/LUT_GUIDE.md)、[宽区域 AF](docs/WIDE_AREA_AF.md)、[B52→B113 实现说明](docs/NEW_FEATURES_B52_TO_B113.md)、PDF 说明（`docs/manual/`，英文版在 `docs/manual/en/`）及各功能说明 |
 
 ---
 

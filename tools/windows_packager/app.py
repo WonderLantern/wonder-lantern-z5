@@ -69,7 +69,7 @@ TEXT = {
         ask_import='\n\n链接已复制到剪贴板。现在选择已下载的压缩包吗？', import_title='选择解码器压缩包',
         archive_files='压缩包', archive_bad='这个压缩包不是所需版本的解码器：',
         restore_dir='刷回原厂用这个（只含原厂MAIN）',
-        renames=(('new-card-only', '新卡才用'), ('Z5-LUT-Converter.html', 'Z5-LUT转换器.html'), ('licenses', '许可')),
+        renames=(('new-card-only', '新卡才用'), ('Z5-LUT-Converter.html', 'Z5-C140-LUT转换器.html'), ('licenses', '许可')),
         copies=(('AudioConverter.exe', '快门声音转换工具.exe'), ('make_snd_wav.py', '音频转换工具源码.py'),
                 ('audio_app.py', '音频转换界面源码.py'), ('GPL-2.0.txt', '音频转换工具-GPL-2.0.txt'))),
     'en': dict(
@@ -207,7 +207,7 @@ def generate(source, dest):
     staging = Path(tempfile.mkdtemp(prefix='.z5-build-', dir=dest.parent))
     old = sys.argv
     try:
-        sys.argv = ['patch.py', '--source', str(source), '--output', str(staging)]
+        sys.argv = ['patch.py', '--source', str(source), '--output', str(staging), '--manual-lang', LANG]
         patch.main()
         (staging / patch.RESTORE_DIR).rename(staging / T['restore_dir'])
         for old_name, new_name in T['renames']:
@@ -234,6 +234,7 @@ def selftest():
                  ASSETS / 'tools' / 'lut_converter' / 'Z5-LUT-Converter.html',
                  ASSETS / 'tools' / 'pixel_shift_merge' / 'Z5PixelShiftMerge.exe',
                  ASSETS / 'docs' / 'manual' / 'Z5-C140-使用说明.pdf', ASSETS / 'docs' / 'manual' / 'Z5-C140-功能介绍.pdf',
+                 ASSETS / 'docs' / 'manual' / 'en' / 'Z5-C140-Guide.pdf', ASSETS / 'docs' / 'manual' / 'en' / 'Z5-C140-Features.pdf',
                  ASSETS / 'licenses' / 'LUT-NextZ5-MIT.txt', CA_BUNDLE) + tuple(ROOT / src for src, _ in T['copies']):
         if not path.exists():
             missing.append(f'missing file: {path.name}')

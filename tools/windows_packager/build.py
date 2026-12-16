@@ -3,7 +3,7 @@
     py -3.12 tools/windows_packager/build.py --repo . --output <new build dir> [--lang zh|en]
 
 zh (default) gives dist/Z5Extensions.exe with Chinese interface and folder names; en gives dist/Z5Extensions-EN.exe
-with English interface and shutter sound converter. Both put the two PDF manuals (Chinese) into the result. Every module patch.py and the downloaded decoder import is
+with English interface and shutter sound converter. Each puts the two PDF manuals of its language into the result. Every module patch.py and the downloaded decoder import is
 bundled explicitly (app.REQUIRED), and the finished exe is run with --selftest in an environment without any
 Python (no Python on PATH, no PYTHON* variables, a fresh LOCALAPPDATA); the build fails if that self-check fails.
 """

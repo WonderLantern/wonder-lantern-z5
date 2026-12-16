@@ -42,7 +42,8 @@ RECORD_FILES = 20          # empty test-record files A:\Z5LOG\DIAG01.BIN .. DIAG
 RECORD_SIZE = 0x40000
 LUT_CONVERTER = ('tools/lut_converter/Z5-LUT-Converter.html', 'Z5-LUT-Converter.html')
 PC_TOOLS = (('tools/pixel_shift_merge/Z5PixelShiftMerge.exe', 'Z5PixelShiftMerge.exe'),)
-MANUALS = ('docs/manual/Z5-C140-使用说明.pdf', 'docs/manual/Z5-C140-功能介绍.pdf')
+MANUALS = {'zh': ('docs/manual/Z5-C140-使用说明.pdf', 'docs/manual/Z5-C140-功能介绍.pdf'),
+           'en': ('docs/manual/en/Z5-C140-Guide.pdf', 'docs/manual/en/Z5-C140-Features.pdf')}
 LICENSE_FILES = (('licenses/LUT-NextZ5-MIT.txt', 'licenses/LUT-1-9-NextZ5-MIT.txt'),)
 # Stock MAIN alone, for going back to stock without re-flashing the EX sub-processor (see RESTORE_NOTE).
 RESTORE_DIR = 'restore-stock-MAIN'
@@ -291,6 +292,8 @@ def main():
     parser.add_argument('--source', required=True, type=Path, help='Nikon Z 5 C 1.50 update file (Z_5_0150.bin)')
     parser.add_argument('--output', default=Path('output'), type=Path, help='new or empty folder for the results')
     parser.add_argument('--z5mod', help='use this z5mod checkout instead of downloading')
+    parser.add_argument('--manual-lang', choices=('zh', 'en', 'both'), default='both',
+                        help='which PDF manuals to put in the output (default: both)')
     args = parser.parse_args()
 
     data = json.loads(DATA.read_text(encoding='utf-8'))
@@ -335,8 +338,9 @@ def main():
     write_new(out / LUT_CONVERTER[1], checked(LUT_CONVERTER[0]))
     for source, target in PC_TOOLS + LICENSE_FILES:
         write_new(out / target, checked(source))
-    for source in MANUALS:
-        write_new(out / Path(source).name, checked(source))
+    for lang in (('zh', 'en') if args.manual_lang == 'both' else (args.manual_lang,)):
+        for source in MANUALS[lang]:
+            write_new(out / Path(source).name, checked(source))
     print('Built %s' % (out / 'EG165050.BIN'))
     print('  SHA-256 %s' % data['output_sha256'])
     print('Card files: %s, %s; for a card without a SHUTTER folder also %s'
