@@ -18,7 +18,8 @@
 
 > [!TIP]
 > ### 📖 [使用说明 PDF](docs/manual/Z5-C140-使用说明.pdf) · [功能介绍 PDF](docs/manual/Z5-C140-功能介绍.pdf) · 🔧 [B113 → C140 实现说明 →](docs/NEW_FEATURES_B113_TO_C140.md)
-> 当前发布版为 **C140**（固件 **C125** + 卡上模块 **C140**），**作者已在相机上验证**。
+> 当前发布版为 **C140**（固件 **C125** + 卡上模块 **C140**），原版已上机。本次「保存测试记录」修复仅离线验证，camera_verified: false。
+> 已使用 C140 的用户只需更换卡根目录的 Z5APP.BIN。缺少 Z5LOG 时仅补齐新卡模板中缺少的日志文件，保留已有设置和记录。
 > **救砖（SAPP）**：MAIN 固件损坏可以不拆机救回，原理和方法见 [WonderLantern/z5-sapp-rescue](https://github.com/WonderLantern/z5-sapp-rescue)。
 
 **简体中文** · [English](README.en.md)
@@ -77,7 +78,7 @@
 | 焦距显示 / 电量百分比 | 所有 CPU 镜头显示焦距；电池图标内显示百分比 | 通过 |
 | 双卡 / 慢卡加载、待机唤醒修复 | 开机每 100 ms 重试，最多 40 次 | **作者实机测试通过** |
 | USB 读取加速、USB 直连（实验） | 电脑读照片列表加速；PTP 厂商命令 `0x9FF0～0x9FF7`。见 [docs/PTP_USB.md](docs/PTP_USB.md) | 直连实机通过 |
-| 测试记录 | 设定菜单「保存测试记录」，写入 `Z5LOG`（循环 20 份），不含照片内容 | 通过 |
+| 测试记录 | 设定菜单「保存测试记录」，写入 `Z5LOG`（循环 20 份），不含照片内容 | 修复版离线验证 |
 
 **本版不含**：鸟类识别、4K 24/25p 视野扩展（仍在研究，固件里的相关挂点在本版模块中不起作用，见实现说明第 3 节）。
 
@@ -113,7 +114,7 @@ Z5-C140-使用说明.pdf / 功能介绍.pdf
 
 核对 SHA-256：
 - `EG165050.BIN`（C125）：`a425a4f3e9ae38252a1f13819cbe982898a6b9c3e5f05572210740c18606743e`
-- `Z5APP.BIN`（C140）：`e92f1afa9bec067ac4296ea74214b8508b69b8eb09ff0337e2518ee440cf3b5c`
+- `Z5APP.BIN`（C140）：`6cc2ef474cb069481fa848d614c72826868271d19cd8eac025d630e4024e5d44`
 - 原厂 MAIN：`1d9742a951ea8a8ebe695fa9bb1f29a3be73e16dfe4a8372d997e903bbc58e98`
 
 命令行（Python 3.10+）：`python patch.py --source Z_5_0150.bin --output output`（英文目录名：`new-card-only`、`licenses`、`Z5-LUT-Converter.html`）。
@@ -151,7 +152,7 @@ Z5-C140-使用说明.pdf / 功能介绍.pdf
 
 1. 让问题出现，停在出问题的画面，拍一张屏幕照片。
 2. 马上进入设定菜单最后一行「保存测试记录」按 OK，记下编号，写一句当时做了什么、看到了什么。
-3. 把卡上 `Z5LOG`（或 `SHUTTER`）里写过的 DIAG 文件、照片和说明一起发给维护者。记录只含界面绘制、触摸和电池等状态，不含照片内容与个人信息。
+3. 把卡上 `Z5LOG`（或 `SHUTTER`）里写过的 DIAG 文件、照片和说明一起发给维护者。记录包含像素位移、实况照片等最近状态、错误码、编号和耗时，不含照片内容。用 python tools/decode_c140_diag.py DIAG01.BIN 读取对应编号的文件。
 
 ---
 

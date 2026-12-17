@@ -2,7 +2,7 @@
 
 ## C140：逐字节重建 `card/Z5APP.BIN`
 
-当前发布的模块 `card/Z5APP.BIN`（C140，SHA-256 `e92f1afa9bec067ac4296ea74214b8508b69b8eb09ff0337e2518ee440cf3b5c`）可以从本仓库源码逐字节重建（作者 2026-12-17 在 Windows 上复现）。需要：
+当前发布的模块 `card/Z5APP.BIN`（C140，SHA-256 `6cc2ef474cb069481fa848d614c72826868271d19cd8eac025d630e4024e5d44`）可以从本仓库源码逐字节重建（作者 2026-12-17 在 Windows 上复现）。需要：
 
 - Python 3.10+，带 `capstone`（SDK 的映像检查用）；
 - `arm-none-eabi-gcc` **14.2.1** 与配套 binutils，放在 PATH 里；
@@ -19,7 +19,7 @@ python -B src/card_module/build.py --sdk src/z5mod-sdk \
   -o build/c140/Z5APP.BIN
 ```
 
-`build.py` 自带 `-DVUI_DIAG_FOCUS -DBULB_MENU`，其余选项由 `Z5_EXTRA` 传入（即上面的列表）。输出目录必须不存在。结尾打印的 `module sha256` 应为 `e92f1afa…3b5c`。
+`build.py` 自带 `-DVUI_DIAG_FOCUS -DBULB_MENU`，其余选项由 `Z5_EXTRA` 传入（即上面的列表）。输出目录必须不存在。结尾打印的 `module sha256` 应为 `6cc2ef47…5d44`。
 
 C140 构建不再需要下面旧章节里的 `z5mod-sdk.patch` 步骤：SDK 已经放在仓库里。以下为 B52–B113 时期的说明，留作参考。
 

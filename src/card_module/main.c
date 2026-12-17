@@ -1758,11 +1758,7 @@ IMG_FN static void dg_name(char *p, u32 shutter, u32 i)
 #if defined(VUI_DIAG_AUTOWRITE) || defined(VUI_DIAG_RAMDUMP) || defined(AF_RAMDUMP) || defined(B6_LVSNAP)
 #error Incompatible C69 diagnostic layout or bypass
 #endif
-IMG_FN static u32 c69_card_ok(cm_t *c);
-IMG_FN static void diag_save(cm_t *c)
-{
-    (void)c; /* C70: never enumerate, open or write DIAG files. */
-}
+IMG_FN static void diag_save(cm_t *c);
 
 #if defined(BULB_TIMER_MS) && !defined(BULB_MENU)
 IMG_FN static void bulb_arm(cm_t *c);          /* A12, burst_speed.inc */
@@ -1775,7 +1771,6 @@ IMG_FN static u32 save_ok(u32 a0, u32 a1, u32 a2, u32 a3)
     cm_t *c = cm_get();
     (void)a0; (void)a1; (void)a2; (void)a3;
     if (!c) return 0;
-    if (!c69_card_ok(c)) return 0u;
     diag_save(c);
 #ifdef B5_RAMDUMP
     if (c->dg_res == 0u) b5_request(c);       /* B5: the module task writes the RAM image next */
@@ -2046,6 +2041,7 @@ IMG_FN static void hub_labels(cm_t *c)
 #ifdef LIVE_PHOTO
 #include "livephoto.inc"    /* S1: Smartphone-style Live Photo */
 #endif
+#include "diag140.inc"
 #include "burst_speed.inc"  /* image code: must stay before Z5_IMAGE_END */
 #ifdef IMENU_EXT
 #include "imenu_cells_ids.h"

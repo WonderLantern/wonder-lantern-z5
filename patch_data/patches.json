@@ -3,7 +3,7 @@
  "stock_package_sha256": "efc0ce70dcafdd96c64e95d8d50f6b7f0509fc0c2840b28d12b6f9e4877ee776",
  "stock_main_sha256": "1d9742a951ea8a8ebe695fa9bb1f29a3be73e16dfe4a8372d997e903bbc58e98",
  "output_sha256": "a425a4f3e9ae38252a1f13819cbe982898a6b9c3e5f05572210740c18606743e",
- "card_module_sha256": "e92f1afa9bec067ac4296ea74214b8508b69b8eb09ff0337e2518ee440cf3b5c",
+ "card_module_sha256": "6cc2ef474cb069481fa848d614c72826868271d19cd8eac025d630e4024e5d44",
  "card_sounds": {
   "1.WAV": "69649ece764b1979108db1de924d5f98438ba88ee88c5f0b471c65f5e9045109",
   "2.WAV": "388248ebbbdb84171a16c36d45c839dbc2be069e64c5f505684daeaa5ef277aa",
@@ -855,7 +855,7 @@
  "menu_dat_sha256": "0a029efbe31e0b13e123e0d2f19e4179caa7c4c33e1f59cfe9d7fafa964e5841",
  "files": {
   "tools/lut_converter/Z5-LUT-Converter.html": "d387e572aada0d2482ef3edb5e6d5207f460839667f69752266030a224fa81ea",
-  "tools/pixel_shift_merge/Z5PixelShiftMerge.exe": "70304038d750d3ddf3c8d423cdf3153321e147601e60f3518d9650e0fe753c74",
+  "tools/pixel_shift_merge/Z5PixelShiftMerge.exe": "01d542d9e98ac6b529a7d6ebee98167cbfa20b4252b392e717dc1fd93ff35458",
   "licenses/LUT-NextZ5-MIT.txt": "0e93efe384092d64ee6960b9900cd614a48f9cf5f5561487edce5e29dbce5569",
   "docs/manual/Z5-C140-使用说明.pdf": "b56f95f4af3c06f5b50649f651c82bc56bc0e2e2961f9507198f7d95ebbb5a67",
   "docs/manual/Z5-C140-功能介绍.pdf": "419db11a4b03e233ef58041370d570648e5fcd4b87c0c0bd95555ffe177ab977",

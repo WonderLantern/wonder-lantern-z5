@@ -18,7 +18,8 @@
 
 > [!TIP]
 > ### 📖 [Guide (PDF)](docs/manual/en/Z5-C140-Guide.pdf) · [Features (PDF)](docs/manual/en/Z5-C140-Features.pdf) · 🔧 [Technical Notes (B113 → C140) →](docs/NEW_FEATURES_B113_TO_C140.md)
-> Current release: **C140** (firmware **C125** + card module **C140**), **tested on the author's camera**.
+> Current release: **C140** (firmware **C125** + card module **C140**), original build tested on camera. The Save log fix is offline-tested only (camera_verified: false).
+> Existing C140 users only need to replace Z5APP.BIN. Copy missing Z5LOG slots from new-card-only without overwriting settings or logs. Run python tools/decode_c140_diag.py DIAG01.BIN on the numbered record.
 > **Rescue (SAPP):** a broken MAIN firmware can be repaired without opening the camera; see [WonderLantern/z5-sapp-rescue](https://github.com/WonderLantern/z5-sapp-rescue).
 
 [简体中文](README.md) · **English**
@@ -65,7 +66,7 @@ From the **[C140 release page](https://github.com/WonderLantern/wonder-lantern-z
 | Repacked CJK UI font | 3,000 open-source Noto Sans CJK SC glyphs in firmware (6 minor-script fonts fall back to Latin) | **Tested** |
 | Video bitrate | Built into the firmware, up to 135 Mbps, no menu; V30+ card recommended | Firmware table |
 | Burst frame hold / burst speed-up (test) | Frame-hold switch; mechanical 233 → ~195 ms/frame, AF-S only | Partly tested |
-| Custom shutter sound, EN / ZH menus, photo aspect, film grain (+ Lightroom grain in NEF), film date stamp, timed bulb, custom DISP, histogram with level, grids, zebra, portrait UI and touch (test), focal length, battery percent, dual / slow card loading, faster USB listing, USB direct link (experimental), test records | Unchanged from B113; see the feature documents in `docs/` | As in B113 |
+| Custom shutter sound, EN / ZH menus, photo aspect, film grain (+ Lightroom grain in NEF), film date stamp, timed bulb, custom DISP, histogram with level, grids, zebra, portrait UI and touch (test), focal length, battery percent, dual / slow card loading, faster USB listing, USB direct link (experimental) | Unchanged from B113; see the feature documents in `docs/` | As in B113 |
 
 **Not in this release:** bird detection and the 4K 24/25p field-of-view extension (still research; their firmware hooks stay inert with this module, see the technical notes, section 3).
 
@@ -97,7 +98,7 @@ ShutterSoundConverter.exe etc.  shutter sound converter (GPL-2.0)
 restore-stock-MAIN (...)\       stock MAIN for going back to stock
 ```
 
-SHA-256: `EG165050.BIN` (C125) `a425a4f3e9ae38252a1f13819cbe982898a6b9c3e5f05572210740c18606743e`; `Z5APP.BIN` (C140) `e92f1afa9bec067ac4296ea74214b8508b69b8eb09ff0337e2518ee440cf3b5c`; stock MAIN `1d9742a951ea8a8ebe695fa9bb1f29a3be73e16dfe4a8372d997e903bbc58e98`.
+SHA-256: `EG165050.BIN` (C125) `a425a4f3e9ae38252a1f13819cbe982898a6b9c3e5f05572210740c18606743e`; `Z5APP.BIN` (C140) `6cc2ef474cb069481fa848d614c72826868271d19cd8eac025d630e4024e5d44`; stock MAIN `1d9742a951ea8a8ebe695fa9bb1f29a3be73e16dfe4a8372d997e903bbc58e98`.
 
 Command line (Python 3.10+): `python patch.py --source Z_5_0150.bin --output output`.
 

@@ -334,6 +334,14 @@ int pst_scan(pst_file_t *files, int nfiles, pst_group_t *groups, int maxg, int f
     while (nv < nfiles && files[nv].valid) ++nv;
     int ng = 0;
     if (!nv) return 0;
+    if (force_n == 1) {
+        for (; ng < nv && ng < maxg; ++ng) {
+            memset(groups + ng, 0, sizeof *groups);
+            groups[ng].first = ng;
+            groups[ng].count = groups[ng].ok = 1;
+        }
+        return ng;
+    }
     pst_group_t tmp[512];
     int nt = split_run(files, 0, nv, thr_main, tmp, 512, 0);
     if (nt > 512) nt = 512;
@@ -490,6 +498,11 @@ static int outs_rows(outs_t *o, const u16 *rows, u32 n)
 
 static void make_name(wchar_t *dst, const wchar_t *dir, const wchar_t *stem, int nf, int k, const wchar_t *ext)
 {
+    if (nf == 1) {
+        if (k) swprintf(dst, 520, L"%ls\\%ls_RAW_%d.%ls", dir, stem, k + 1, ext);
+        else swprintf(dst, 520, L"%ls\\%ls_RAW.%ls", dir, stem, ext);
+        return;
+    }
     if (k) swprintf(dst, 520, L"%ls\\%ls_MRG%d_%d.%ls", dir, stem, nf, k + 1, ext);   /* X47: like the camera's NNNN_MRG */
     else swprintf(dst, 520, L"%ls\\%ls_MRG%d.%ls", dir, stem, nf, ext);
 }
@@ -510,6 +523,7 @@ static int outs_open(outs_t *o, pst_opts_t *op, const pst_file_t *first, int nf,
     CreateDirectoryW(dir, 0);
     wcsncpy(stem, slash ? slash + 1 : first->path, 259); stem[259] = 0;
     wchar_t *dot = wcsrchr(stem, L'.'); if (dot) *dot = 0;
+    if (wcslen(dir) + wcslen(stem) + 24 >= 520) { snprintf(err, errlen, "path too long"); return 0; }
     wchar_t pd[520], pj[520], pt[520];
     for (int k = 0; k < 1000; ++k) {
         make_name(pd, dir, stem, nf, k, L"DNG"); make_name(pj, dir, stem, nf, k, L"JPG"); make_name(pt, dir, stem, nf, k, L"TIF");
@@ -526,17 +540,19 @@ static int outs_open(outs_t *o, pst_opts_t *op, const pst_file_t *first, int nf,
         nn[2] = nef->wb_den[1]; nd[2] = nef->wb_num[1];
     } else { nn[0] = 500; nd[0] = 1000; nn[1] = 1000; nd[1] = 1000; nn[2] = 650; nd[2] = 1000; }
     u32 wp = (ow + 15u) & ~15u;
-    o->jcap = 8u << 20;
-    o->j = (pxj_t *)calloc(1, sizeof(pxj_t));
-    o->yb = (u8 *)malloc(21u * wp); o->cb = (u8 *)malloc(21u * wp); o->cr = (u8 *)malloc(21u * wp);
-    o->jout = (u8 *)malloc(o->jcap);
-    o->trow = (u16 *)malloc((size_t)ow * 6u);
-    if (!o->j || !o->yb || !o->cb || !o->cr || !o->jout || !o->trow) { snprintf(err, errlen, "out of memory"); return 0; }
-    pxj_setup(o->j, ow, oh, black, white, nn, nd, o->yb, o->cb, o->cr, o->jout, o->jcap);
-
+    if (nf != 1) {
+        o->jcap = 8u << 20;
+        o->j = (pxj_t *)calloc(1, sizeof(pxj_t));
+        o->yb = (u8 *)malloc(21u * wp); o->cb = (u8 *)malloc(21u * wp); o->cr = (u8 *)malloc(21u * wp);
+        o->jout = (u8 *)malloc(o->jcap);
+        o->trow = (u16 *)malloc((size_t)ow * 6u);
+        if (!o->j || !o->yb || !o->cb || !o->cr || !o->jout || !o->trow) { snprintf(err, errlen, "out of memory"); return 0; }
+        pxj_setup(o->j, ow, oh, black, white, nn, nd, o->yb, o->cb, o->cr, o->jout, o->jcap);
+    }
     if (op->outputs & PST_OUT_DNG) {
-        o->dng = _wfopen(pd, L"wb");
+        o->dng = _wfopen(pd, L"wbx");
         if (!o->dng) { snprintf(err, errlen, "cannot create DNG"); return 0; }
+        wcscpy(op->written[op->nwritten++], pd);
         ifd_t d0; d0.n = 0;
         u8 bps[6]; wr16(bps, 16); wr16(bps + 2, 16); wr16(bps + 4, 16);
         u8 dv[4] = {1, 4, 0, 0};
@@ -568,15 +584,34 @@ static int outs_open(outs_t *o, pst_opts_t *op, const pst_file_t *first, int nf,
         ifd_add(&d0, 0xC621, 10, 9, cm, 0);
         ifd_add(&d0, 0xC628, 5, 3, asn, 0);
         ifd_add(&d0, 0xC65A, 3, 1, 0, 21);
+        /* One frame: store the full RGGB mosaic, with the Z5 default crop as metadata only. */
+        const u8 repeat[4] = {2,0,2,0};
+        u8 levels[16], origin[8], crop[8];
+        if (nf == 1) {
+            for (int i = 0; i < 4; ++i) wr32(levels + i*4, nef->black[(i+1)/2]);
+            wr32(origin, 12); wr32(origin+4, 8);
+            wr32(crop, 6016); wr32(crop+4, 4016);
+            ifd_add(&d0, 258, 3, 1, 0, 16);
+            ifd_add(&d0, 262, 3, 1, 0, 32803);
+            ifd_add(&d0, 277, 3, 1, 0, 1);
+            ifd_add(&d0, 279, 4, 1, 0, ow*oh*2u);
+            ifd_add(&d0, 33421, 3, 2, repeat, 0);
+            ifd_add(&d0, 33422, 1, 4, 0, 0x02010100);
+            ifd_add(&d0, 50713, 3, 2, repeat, 0);
+            ifd_add(&d0, 50714, 4, 4, levels, 0);
+            ifd_add(&d0, 50717, 4, 1, 0, 16383);
+            ifd_add(&d0, 50719, 4, 2, origin, 0);
+            ifd_add(&d0, 50720, 4, 2, crop, 0);
+        }
         u32 hsz = (build_tiff_dir(&d0, nef, ow, oh, 0, 8, 0) + 4095u) & ~4095u;
         ifd_add(&d0, 0x0111, 4, 1, 0, hsz);
         u8 *hdr = (u8 *)calloc(1, hsz);
+        if (!hdr) { snprintf(err, errlen, "out of memory"); return 0; }
         hdr[0] = 'I'; hdr[1] = 'I'; wr16(hdr + 2, 42); wr32(hdr + 4, 8);
         build_tiff_dir(&d0, nef, ow, oh, hdr, 8, 0);
         int ok = write_all(o->dng, hdr, hsz);
         free(hdr);
         if (!ok) { snprintf(err, errlen, "DNG write failed"); return 0; }
-        wcscpy(op->written[op->nwritten++], pd);
     }
     if (op->outputs & PST_OUT_TIF) {
         o->tif = _wfopen(pt, L"wb");
@@ -986,18 +1021,36 @@ static int merge_hires(frames_t *fr, const pst_file_t *files, const pst_group_t 
     return ok;
 }
 
+static int restore_raw(frames_t *fr, const pst_file_t *file, pst_opts_t *o, char *err, int errlen)
+{
+    outs_t out;
+    int ok = outs_open(&out, o, file, 1, fr->nef, RAW_W, RAW_H, 1, 0, err, errlen);
+    u8 pk[ROW_BYTES];
+    u16 row[RAW_W];
+    for (u32 y = 0; ok && y < RAW_H; ++y) {
+        if (o->cancel && *o->cancel) { snprintf(err, errlen, "cancelled"); ok = 0; break; }
+        ok = frames_rows(fr, 0, y, 1, row, 0, pk) && write_all(out.dng, row, sizeof row);
+        if (o->progress && y % 64 == 0) o->progress(o->ctx, -1, (int)(100*y/RAW_H));
+    }
+    ok = outs_close(&out, ok) && ok;
+    if (!ok && !err[0]) snprintf(err, errlen, "RAW read or write failed");
+    return ok;
+}
+
 int pst_merge_group(const pst_file_t *files, const pst_group_t *g, pst_opts_t *o, char *err, int errlen)
 {
     LARGE_INTEGER f0, f1, fq;
     QueryPerformanceCounter(&f0); QueryPerformanceFrequency(&fq);
     err[0] = 0;
     o->nwritten = 0; o->window = 0;
-    if (!size_ok(g->count)) { snprintf(err, errlen, "%d frames (need 4, 8, 16 or 24)", g->count); return 1; }
+    if (g->count == 1 && g->ok) o->outputs = PST_OUT_DNG;
+    else if (!size_ok(g->count)) { snprintf(err, errlen, "%d frames (need 4, 8, 16 or 24)", g->count); return 1; }
     if (!(o->outputs & 7)) { snprintf(err, errlen, "no output chosen"); return 1; }
     frames_t *fr = (frames_t *)calloc(1, sizeof(frames_t));
     if (!fr) { snprintf(err, errlen, "out of memory"); return 1; }
     int ok = frames_open(fr, files, g, err, errlen);
-    if (ok) ok = (g->count <= 8 && o->ideal4) ? merge4(fr, files, g, o, err, errlen) : merge_hires(fr, files, g, o, err, errlen);
+    if (ok && g->count == 1) ok = restore_raw(fr, files + g->first, o, err, errlen);
+    else if (ok) ok = (g->count <= 8 && o->ideal4) ? merge4(fr, files, g, o, err, errlen) : merge_hires(fr, files, g, o, err, errlen);
     frames_close(fr);
     free(fr);
     if (!ok) for (int i = 0; i < o->nwritten; ++i) DeleteFileW(o->written[i]);   /* no half files */

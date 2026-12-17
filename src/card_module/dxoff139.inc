@@ -5,6 +5,3 @@
  * Without this they would fall through to vui_hook, the overlay drawing path. camera_verified: false. */
 #define DXOFF_FIRST 60u
 #define DXOFF_LAST  71u
-
-/* DIAG record save stays off, as in C114-C138 (was in dx4k.inc). */
-IMG_FN static u32 c69_card_ok(cm_t *c) { (void)c; return 0u; }

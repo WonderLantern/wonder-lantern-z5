@@ -23,14 +23,14 @@ enum {
 };
 static const wchar_t *ZH[S_COUNT] = {
     L"Z5 像素位移合成", L"拖入照片文件夹或 NEF 文件", L"+  添加文件夹", L"+  添加照片", L"清空",
-    L"#", L"照片", L"张数", L"合成结果", L"状态",
+    L"#", L"照片", L"张数", L"输出结果", L"状态",
     L"输出格式", L"DNG（Lightroom、Capture One 等）", L"JPG", L"16 位 TIFF（尼康工坊等，文件较大）",
     L"保存到", L"与照片同一文件夹", L"指定文件夹", L"浏览…", L"每组张数", L"自动",
     L"开始合成", L"停止", L"打开输出文件夹", L"等待", L"合成中 %d%%", L"完成（%.1f 秒）", L"失败：%S", L"张数不对（%d 张），跳过",
     L"未勾选", L"已停止",
     L"2400 万像素", L"4800 万像素", L"9600 万像素", L"就绪", L"没有找到像素位移照片（需要 14 位无压缩 NEF）",
     L"找到 %d 张照片，%d 组可以合成", L"全部完成：%d 组成功，%d 组失败", L"选择保存合成文件的文件夹", L"请先选择保存的文件夹",
-    L"请至少选择一种输出格式", L"请勾选要合成的组", L"磁盘空间可能不够：需要约 %.1f GB，剩余 %.1f GB",
+    L"请至少选择一种输出格式", L"请勾选要处理的照片", L"磁盘空间可能不够：需要约 %.1f GB，剩余 %.1f GB",
     L"按拍摄时间自动分组  ·  支持 4 / 8 / 16 / 24 张合成"
 };
 static const wchar_t *EN[S_COUNT] = {
@@ -50,7 +50,7 @@ static const wchar_t **T = EN;
 /* ------------------------------------------------------------------ state */
 enum { ID_ADD_DIR = 100, ID_ADD_FILES, ID_CLEAR, ID_LIST, ID_DNG, ID_JPG, ID_TIF, ID_SAME, ID_OTHER, ID_OUTDIR,
        ID_BROWSE, ID_PERSET, ID_START, ID_STOP, ID_OPEN, ID_PROGRESS, ID_STATUS, ID_HINT, ID_FMT_LBL, ID_SAVE_LBL,
-       ID_PERSET_LBL, ID_ABOUT };
+       ID_PERSET_LBL, ID_ABOUT, ID_RAW, ID_MERGE };
 #define WM_PST_PROGRESS (WM_APP + 1)   /* wParam group, lParam pct */
 #define WM_PST_GROUP    (WM_APP + 2)   /* wParam group, lParam 0 ok / 1 failed / 2 cancelled */
 #define WM_PST_DONE     (WM_APP + 3)
@@ -63,7 +63,7 @@ static pst_group_t g_groups[1024]; static int g_ngroups;
 static wchar_t g_wpaths[256][520]; static int g_nwpaths;   /* what the user added (rescanned on per-set change) */
 static volatile long g_cancel;
 static HANDLE g_thread;
-static int g_running;
+static int g_running, g_raw;
 static char g_errs[1024][128];
 static double g_secs[1024];
 static wchar_t g_last_out[520];
@@ -117,7 +117,7 @@ static void list_fill(void)
         SendMessageW(g_list, LVM_INSERTITEMW, 0, (LPARAM)&it);
         it.iSubItem = 1; it.pszText = files; SendMessageW(g_list, LVM_SETITEMTEXTW, (WPARAM)k, (LPARAM)&it);
         it.iSubItem = 2; it.pszText = n; SendMessageW(g_list, LVM_SETITEMTEXTW, (WPARAM)k, (LPARAM)&it);
-        it.iSubItem = 3; it.pszText = (wchar_t *)(!g->ok ? L"" : g->count <= 8 ? T[S_MP24] : g->count == 16 ? T[S_MP48] : T[S_MP96]);
+        it.iSubItem = 3; it.pszText = (wchar_t *)(!g->ok ? L"" : g_raw ? L"RAW DNG" : g->count <= 8 ? T[S_MP24] : g->count == 16 ? T[S_MP48] : T[S_MP96]);
         SendMessageW(g_list, LVM_SETITEMTEXTW, (WPARAM)k, (LPARAM)&it);
         wchar_t st[128];
         if (g->ok) wcscpy(st, T[S_WAIT]); else swprintf(st, 128, T[S_BAD_N], g->count);
@@ -128,6 +128,7 @@ static void list_fill(void)
 
 static int per_set(void)
 {
+    if (g_raw) return 1;
     int sel = (int)SendMessageW(g_perset, CB_GETCURSEL, 0, 0);
     static const int V[5] = {0, 4, 8, 16, 24};
     return sel >= 0 && sel < 5 ? V[sel] : 0;
@@ -148,6 +149,7 @@ static void rescan(void)
     wchar_t s[256];
     if (!g_nwpaths) wcscpy(s, T[S_READY]);
     else if (!g_ngroups) wcscpy(s, T[S_NO_SETS]);
+    else if (g_raw) swprintf(s, 256, T == ZH ? L"共 %d 张，列出 %d 张可输出照片（上限 1024）" : L"%d files, %d eligible shown (limit 1024)", g_nfiles, nok);
     else swprintf(s, 256, T[S_FOUND], g_nfiles, nok);
     set_status(s);
     SetCursor(old);
@@ -229,14 +231,16 @@ static unsigned __stdcall worker(void *arg)
 static void enable_ui(int running)
 {
     static const int ids[] = {ID_ADD_DIR, ID_ADD_FILES, ID_CLEAR, ID_DNG, ID_JPG, ID_TIF, ID_SAME, ID_OTHER, ID_OUTDIR,
-                              ID_BROWSE, ID_PERSET, ID_START};
+                              ID_BROWSE, ID_PERSET, ID_RAW, ID_MERGE, ID_START};
     for (int i = 0; i < (int)(sizeof ids / sizeof ids[0]); ++i) EnableWindow(GetDlgItem(g_wnd, ids[i]), !running);
+    if (g_raw) EnableWindow(g_perset, FALSE);
     EnableWindow(GetDlgItem(g_wnd, ID_STOP), running);
     DragAcceptFiles(g_wnd, !running);
 }
 
 static double est_bytes(const pst_group_t *g, int outputs)
 {
+    if (g->count == 1) return 6040.0 * 4032 * 2 + 65536;
     double px = g->count <= 8 ? 6016.0 * 4016 : g->count == 16 ? 8508.0 * 5678 : 12032.0 * 8032;
     double b = 0;
     if (outputs & PST_OUT_DNG) b += px * 6;
@@ -252,6 +256,7 @@ static void start(void)
     if (IsDlgButtonChecked(g_wnd, ID_DNG)) g_job.outputs |= PST_OUT_DNG;
     if (IsDlgButtonChecked(g_wnd, ID_JPG)) g_job.outputs |= PST_OUT_JPG;
     if (IsDlgButtonChecked(g_wnd, ID_TIF)) g_job.outputs |= PST_OUT_TIF;
+    if (g_raw) g_job.outputs = PST_OUT_DNG;
     if (!g_job.outputs) { MessageBoxW(g_wnd, T[S_NEED_FMT], T[S_TITLE], MB_ICONINFORMATION); return; }
     if (IsDlgButtonChecked(g_wnd, ID_OTHER)) {
         GetWindowTextW(g_outdir, g_job.out_dir, 520);
@@ -298,6 +303,8 @@ static HWND mk(const wchar_t *cls, const wchar_t *txt, DWORD style, int id, DWOR
 
 static void create_controls(void)
 {
+    mk(L"BUTTON", TXT("像素合成","Merge"), BS_OWNERDRAW | WS_TABSTOP, ID_MERGE, 0);
+    mk(L"BUTTON", TXT("还原","Restore"), BS_OWNERDRAW | WS_TABSTOP, ID_RAW, 0);
     mk(L"BUTTON", T[S_ADD_DIR], BS_OWNERDRAW | WS_TABSTOP, ID_ADD_DIR, 0);
     mk(L"BUTTON", T[S_ADD_FILES], BS_OWNERDRAW | WS_TABSTOP, ID_ADD_FILES, 0);
     mk(L"BUTTON", T[S_CLEAR], BS_OWNERDRAW | WS_TABSTOP, ID_CLEAR, 0);
@@ -376,7 +383,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         if(id==ID_SAME || id==ID_OTHER) return (LRESULT)mint_brush;
         return (LRESULT)GetStockObject(WHITE_BRUSH);
     }
-    case WM_GETMINMAXINFO: ((MINMAXINFO *)lp)->ptMinTrackSize.x = S(840); ((MINMAXINFO *)lp)->ptMinTrackSize.y = S(530); return 0;
+    case WM_GETMINMAXINFO: ((MINMAXINFO *)lp)->ptMinTrackSize.x = S(900); ((MINMAXINFO *)lp)->ptMinTrackSize.y = S(530); return 0;
     case WM_DROPFILES: {
         HDROP d = (HDROP)wp;
         UINT n = DragQueryFileW(d, 0xFFFFFFFF, 0, 0);
@@ -392,6 +399,19 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         case ID_CLEAR: g_nwpaths = 0; rescan(); break;
         case ID_OUTDIR: if(HIWORD(wp)==EN_CHANGE) CheckRadioButton(h,ID_SAME,ID_OTHER,ID_OTHER); break;
         case ID_BROWSE: pick(1, 0, T[S_PICK_OUT], set_outdir); break;
+        case ID_MERGE:
+        case ID_RAW:
+            if (g_running || g_raw == (LOWORD(wp) == ID_RAW)) break;
+            g_raw = LOWORD(wp) == ID_RAW;
+            InvalidateRect(GetDlgItem(h, ID_MERGE), NULL, FALSE);
+            InvalidateRect(GetDlgItem(h, ID_RAW), NULL, FALSE);
+            ShowWindow(g_perset, g_raw ? SW_HIDE : SW_SHOW);
+            for (int id = ID_DNG; id <= ID_TIF; ++id)
+                ShowWindow(GetDlgItem(h, id), g_raw ? SW_HIDE : SW_SHOW);
+            EnableWindow(g_perset, !g_raw);
+            SetDlgItemTextW(h, ID_START, g_raw ? TXT("输出为 DNG","Export DNG") : T[S_START]);
+            rescan();
+            break;
         case ID_PERSET: if (HIWORD(wp) == CBN_SELCHANGE) rescan(); break;
         case ID_START: {
             g_total_checked = g_done_checked = 0;
@@ -434,7 +454,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     }
     case WM_PST_PROGRESS: {
         int k = (int)wp, pct = (int)lp;
-        wchar_t s[64]; swprintf(s, 64, T[S_WORKING], pct);
+        wchar_t s[64]; swprintf(s, 64, g_raw ? TXT("正在输出 DNG %d%%","Exporting DNG %d%%") : T[S_WORKING], pct);
         list_set_state(k, s);
         ListView_EnsureVisible(g_list, k, FALSE);
         int tot = g_total_checked ? g_total_checked : 1;
@@ -461,7 +481,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         enable_ui(0);
         wchar_t s[256];
         if (g_cancel) wcscpy(s, T[S_CANCELLED]);
-        else { swprintf(s, 256, T[S_ALL_DONE], g_ok_count, g_fail_count); SendMessageW(g_prog, PBM_SETPOS, 1000, 0); }
+        else { swprintf(s, 256, g_raw ? TXT("DNG 输出完成：%d 张成功，%d 张失败","Exported %d, failed %d") : T[S_ALL_DONE], g_ok_count, g_fail_count); SendMessageW(g_prog, PBM_SETPOS, 1000, 0); }
         set_status(s);
         FlashWindow(h, TRUE);
         return 0;
@@ -498,7 +518,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
     RECT work;
     SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);
     HWND h = CreateWindowExW(WS_EX_ACCEPTFILES, wc.lpszClassName, T[S_TITLE], WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
-                             CW_USEDEFAULT, CW_USEDEFAULT, min(S(1020),work.right-work.left),
+                             CW_USEDEFAULT, CW_USEDEFAULT, min(S(1150),work.right-work.left),
                              min(S(700),work.bottom-work.top), 0, 0, inst, 0);
     /* command line: paths to add (e.g. a folder dropped on the exe icon) */
     int argc = 0;

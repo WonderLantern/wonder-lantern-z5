@@ -1,6 +1,6 @@
 # Windows 固件生成工具
 
-当前安装器生成 C125 固件（SHA-256 以 a425a4f3 开头）和 C140 卡上模块（以 e92f1afa 开头），并附 10 个 `.L84` 起步 LUT、`Z5-C140-LUT转换器.html`、像素位移电脑合成工具 `Z5PixelShiftMerge.exe` 和两份 PDF 说明（中文版《使用说明》《功能介绍》，英文版 Guide、Features）。从 C140 起不再附 TXT 说明。
+当前安装器生成 C125 固件（SHA-256 以 a425a4f3 开头）和 C140 卡上模块（以 6cc2ef47 开头），并附 10 个 `.L84` 起步 LUT、`Z5-C140-LUT转换器.html`、像素位移电脑合成工具 `Z5PixelShiftMerge.exe` 和两份 PDF 说明（中文版《使用说明》《功能介绍》，英文版 Guide、Features）。从 C140 起不再附 TXT 说明。
 
 发布页提供两个程序，功能相同：
 - `Z5Extensions.exe`：中文界面，结果文件夹用中文名（`新卡才用`、`许可`、`Z5-C140-LUT转换器.html`、`刷回原厂用这个（只含原厂MAIN）`），附中文快门声音转换工具；

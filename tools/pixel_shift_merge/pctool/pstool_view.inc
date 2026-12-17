@@ -2,6 +2,7 @@
 #include <uxtheme.h>
 #pragma comment(lib, "uxtheme.lib")
 #pragma comment(lib, "msimg32.lib")
+#define SIDE RGB(246,251,255)
 #define PAPER RGB(237,246,255)
 #define INK RGB(32,76,117)
 #define MUTED RGB(82,115,146)
@@ -82,19 +83,30 @@ static void background(HDC dc, RECT r)
 {
     int x=queue.left+S(20);
     gradient(dc,r,0,RGB(225,240,255),RGB(242,248,255));
-    frames(dc,queue.left+S(1),S(22),42);
-    label(dc,queue.left+S(70),S(10),r.right-S(490),S(38),T[S_TITLE],title_font,INK);
-    label(dc,queue.left+S(71),S(48),r.right-S(470),S(22),T[S_ABOUT],small_font,MUTED);
+    int rail=queue.left-S(20);
+    RECT side={0,0,rail,r.bottom};
+    box(dc,side,0,SIDE,LINE);
+    frames(dc,S(15),S(25),30);
+    label(dc,S(63),S(20),rail-S(64),S(38),L"Z5",title_font,INK);
+    label(dc,S(15),r.bottom-S(52),rail-S(18),S(26),L"Pixel Shift",small_font,MUTED);
+    label(dc,queue.left,S(10),r.right-queue.left-S(380),S(38),
+          g_raw ? TXT("输出为 DNG","Export DNG") : TXT("像素合成","Pixel Shift Merge"),title_font,INK);
+    label(dc,queue.left+S(1),S(48),r.right-queue.left-S(380),S(22),
+          g_raw ? TXT("单张 NEF 转 DNG  ·  保留原始像素","Individual NEF to mosaic DNG") : T[S_ABOUT],small_font,MUTED);
     box(dc,queue,14,WHITE,LINE);
     box(dc,formats,14,LILAC,RGB(213,203,242));
     box(dc,destination,14,MINT,RGB(181,223,227));
     box(dc,footer,14,WHITE,LINE);
-    label(dc,x,queue.top+S(10),S(130),S(28),TXT("照片分组","Photo sets"),label_font,INK);
+    label(dc,x,queue.top+S(10),S(130),S(28),g_raw ? TXT("单张输出","RAW files") : TXT("照片分组","Photo sets"),label_font,INK);
     wchar_t count[48];
-    swprintf(count,48,TXT("%d 张照片   /   %d 组","%d photos   /   %d sets"),g_nfiles,g_ngroups);
+    swprintf(count,48,g_raw ? TXT("%d 张照片   /   %d 张可选","%d photos   /   %d eligible") : TXT("%d 张照片   /   %d 组","%d photos   /   %d sets"),g_nfiles,g_ngroups);
     label(dc,x+S(118),queue.top+S(11),S(260),S(28),count,small_font,MUTED);
-    label(dc,queue.right-S(250),queue.top+S(10),S(122),S(28),T[S_PER_SET],g_font,MUTED);
+    if (!g_raw) label(dc,queue.right-S(250),queue.top+S(10),S(122),S(28),T[S_PER_SET],g_font,MUTED);
     label(dc,x,formats.top+S(9),S(170),S(28),T[S_FORMATS],label_font,INK);
+    if (g_raw) {
+        label(dc,x,formats.top+S(42),formats.right-x-S(8),S(26),TXT("每张 NEF 单独输出为 DNG","One mosaic DNG per NEF"),g_font,INK);
+        label(dc,x,formats.top+S(76),formats.right-x-S(8),S(25),TXT("保留原片  ·  无需凑齐一组  ·  约 49 MB / 张","Originals kept  ·  ~49 MB per file"),small_font,MUTED);
+    }
     label(dc,destination.left+S(20),formats.top+S(9),S(200),S(28),T[S_SAVE_TO],label_font,INK);
     RECT field={destination.left+S(19),formats.top+S(78),destination.right-S(116),formats.top+S(112)};
     box(dc,field,7,WHITE,RGB(180,211,229));
@@ -107,11 +119,15 @@ static void draw_action(DRAWITEMSTRUCT *d)
     HDC dc=d->hDC;
     RECT r=d->rcItem;
     wchar_t s[100]; GetWindowTextW(d->hwndItem,s,100);
-    COLORREF bg=id==ID_BROWSE?MINT:id>=ID_START?WHITE:RGB(227,241,255);
+    int nav=id==ID_MERGE || id==ID_RAW;
+    if (nav) primary=(id==ID_RAW)==g_raw;
+    COLORREF bg=nav?SIDE:id==ID_BROWSE?MINT:id>=ID_START?WHITE:RGB(227,241,255);
     SetDCBrushColor(dc,bg);
     FillRect(dc,&r,GetStockObject(DC_BRUSH));
     COLORREF color=INK;
-    if (off) {
+    if (nav && !primary && !hover && !down) {
+        color=off?MUTED:INK;
+    } else if (off && !nav) {
         box(dc,r,9,RGB(243,247,251),RGB(218,231,243));
         color=RGB(139,161,180);
     } else if (primary) {
@@ -188,11 +204,14 @@ static void place(int id,int x,int y,int w,int h)
 static void layout(void)
 {
     RECT r; GetClientRect(g_wnd,&r);
-    int m=S(20), gap=S(14), right=r.right-m, split=r.right/2-S(32), y=r.bottom-S(236);
+    int rail=min(S(174),max(S(116),r.right-S(850)));
+    int m=rail+S(20), gap=S(14), right=r.right-S(20), split=(m+right)/2-S(32), y=r.bottom-S(236);
+    place(ID_MERGE,S(10),S(84),rail-S(20),S(44));
+    place(ID_RAW,S(10),S(136),rail-S(20),S(44));
     queue=(RECT){m,S(84),right,y-gap};
     formats=(RECT){m,y,split,y+S(128)};
     destination=(RECT){split+gap,y,right,formats.bottom};
-    footer=(RECT){m,formats.bottom+gap,right,r.bottom-m};
+    footer=(RECT){m,formats.bottom+gap,right,r.bottom-S(20)};
     place(ID_ADD_DIR,right-S(340),S(24),S(126),S(38));
     place(ID_ADD_FILES,right-S(204),S(24),S(116),S(38));
     place(ID_CLEAR,right-S(78),S(24),S(78),S(38));
@@ -210,8 +229,8 @@ static void layout(void)
     place(ID_JPG,x,y+S(68),split-x-S(10),S(23));
     place(ID_TIF,x,y+S(94),split-x-S(10),S(23));
     x=destination.left+S(20);
-    place(ID_SAME,x,y+S(42),S(217),S(24));
-    place(ID_OTHER,x+S(222),y+S(42),right-x-S(230),S(24));
+    place(ID_SAME,x,y+S(42),S(187),S(24));
+    place(ID_OTHER,x+S(192),y+S(42),right-x-S(200),S(24));
     place(ID_OUTDIR,x+S(9),y+S(85),right-x-S(134),S(22));
     place(ID_BROWSE,right-S(106),y+S(78),S(87),S(34));
     y=footer.top;
