@@ -15,7 +15,7 @@ input{min-width:0;width:100%}small,footer{color:#475f68}footer{margin:30px 0;bor
 .error{color:#9d311b}strong{overflow-wrap:anywhere}#status{font-weight:600}a{color:#006b64}
 @media(max-width:680px){section{grid-template-columns:1fr}main{padding:18px}}
 </style>
-<header><div><b>WONDER LANTERN　 /　 Z 5　 C140</b><h1>自定义 LUT 转换器</h1>输出 .L84　·　四档取景拟合　·　全程离线</div></header>
+<header><div><b>WONDER LANTERN　 /　 Z 5　 C140 · 名称最多 24 字符，旧版显示前 16 字符</b><h1>自定义 LUT 转换器</h1>输出 .L84　·　四档取景拟合　·　全程离线</div></header>
 <main>
 <p>选择适用于普通照片的 sRGB / Rec.709 LUT。导入后可修改中英文菜单名和卡上编号，按住预览看原图。</p>
 <button id="drop"><strong>拖入 LUT 或点击选择文件</strong><br>.cube　 .3dl　 HaldCLUT PNG　 .WL3 / .WL3L</button>
@@ -26,7 +26,7 @@ input{min-width:0;width:100%}small,footer{color:#475f68}footer{margin:30px 0;bor
 <div id="list"></div>
 <template id="card"><section><div><canvas width="480" height="320"></canvas><small>按住查看原图　 /　 松开查看调色</small></div>
 <div><strong></strong><br><small></small>
-<label>中文名<input maxlength="16"></label><label>英文名<input maxlength="16"></label><label>卡上位置<select></select></label>
+<label>中文名<input maxlength="24"></label><label>英文名<input maxlength="24"></label><label>卡上位置<select></select></label>
 <p class="error"></p><div class="tools"><button class="primary"></button><button class="remove">移除</button></div></div></section></template>
 <footer><b>复制到卡槽 1 的存储卡</b>
 <p>单个文件放入卡根目录的 LUT 文件夹。批量下载后解压，把里面的 LUT 文件夹合并到卡根目录。同名文件会替换原预设，请先备份。想保留随包 10 款，可从 11 号开始。若浏览器自动给文件加了括号，请改回 1.L84 至 16.L84 的数字短文件名。</p>
@@ -288,15 +288,16 @@ input{min-width:0;width:100%}small,footer{color:#475f68}footer{margin:30px 0;bor
     return gbSet;
   }
   function checkZh(s) {                // -> list of characters the camera cannot show, or error text
-    if (s.length > 16) return '中文名最多 16 个字';
+    if (s.length > 24) return '中文名最多 24 个字';
     const bad = [...s].filter(ch => !(ch >= ' ' && ch <= '~') && !gb2312L1().has(ch));
     return bad.length ? `相机字库没有：${[...new Set(bad)].join(' ')}` : '';
   }
   function checkEn(s) {
-    if (s.length > 16) return '英文名最多 16 个字符';
+    if (s.length > 24) return '英文名最多 24 个字符';
     return /^[ -~]*$/.test(s) ? '' : '英文名只能用英文字母、数字和符号';
   }
   function nameBlock(zh, en) {
+    zh=zh.slice(0,16); en=en.slice(0,16);
     const b = new Uint8Array(52);
     b.set([0x5A, 0x35, 0x4E, 0x4D]);   // 'Z5NM'
     for (let i = 0; i < zh.length; i++) { const c = zh.charCodeAt(i); b[4 + 2 * i] = c & 255; b[5 + 2 * i] = c >> 8; }
@@ -710,13 +711,13 @@ function add(file,data) {
   const it={...data,el,save:el.querySelector('.primary')};
   const stem=data.title || file.name.replace(/\.[^.]+$/,'');
   const [zh,en]=el.querySelectorAll('input');
-  en.value=(data.en || stem.replace(/[^ -~]/g,'').trim() || 'Custom').slice(0,16);
-  zh.value=(data.zh || stem).slice(0,16);
+  en.value=(data.en || stem.replace(/[^ -~]/g,'').trim() || 'Custom').slice(0,24);
+  zh.value=(data.zh || stem).slice(0,24);
   const slot=el.querySelector('select');
   for(let n=1;n<=16;n++) slot.add(new Option(n+'.L84',n));
   slot.value=Array.from(slot.options).find(opt=>!items.some(other=>other.slot===+opt.value)).value;
   el.querySelector('strong').textContent=file.name;
-  el.querySelector('div:nth-child(2) small').textContent=data.note || '菜单名最多 16 个字符';
+  el.querySelector('div:nth-child(2) small').textContent=data.note || '菜单名最多 24 个字符';
   const update=()=>{
     it.zh=zh.value.trim(); it.en=en.value.trim(); it.slot=+slot.value;
     validate();
@@ -757,12 +758,25 @@ async function importFiles(files) {
   }
   status(errors.join(' / ') || items.length+' 个预设',!!errors.length);
 }
+function writeName24(bytes,zh,en) {
+  if(zh.length<=16 && en.length<=16)return;
+  const x=bytes.subarray(65024,65056);
+  if(x.some(v=>v!==0))throw Error("名称扩展区已被占用");
+  x.set([90,78,50,52]);
+  const view=new DataView(x.buffer,x.byteOffset,x.length);
+  for(let i=16;i<zh.length;i++)view.setUint16(4+2*(i-16),zh.charCodeAt(i),true);
+  for(let i=16;i<en.length;i++)x[20+i-16]=en.charCodeAt(i);
+  let h=2166136261;
+  for(const b of [...bytes.subarray(29500,29552),...x.subarray(4,28)])h=Math.imul(h^b,16777619);
+  view.setUint32(28,h>>>0,true);
+}
 async function convert(selected,zip) {
   const files=[];
   for(const it of selected) {
     const head=await lut.buildFile(it.table,it.zh || it.en,it.en,thumbnail);
     const full=await lut.build64(it,head,f=>status('第 '+it.slot+' 槽 · '+Math.round(f*100)+'%'),true);
     const bytes=buildC140(full);
+    writeName24(bytes,it.zh || it.en,it.en);
     files.push({name:'LUT/'+it.slot+'.L84',crc:lut.crc32(bytes),data:new Blob([bytes])});
   }
   const link=document.createElement('a');

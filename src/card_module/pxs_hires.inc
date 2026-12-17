@@ -451,10 +451,10 @@ IMG_FN static u32 pxs_merge_hires(cm_t *c, pxs_t *p, u32 folder, u32 first_num, 
     /* 4. DNG + drizzle by bands */
     p->hr_stage = 2u;
     u32 t1 = *(volatile u32 *)CM_MS_CLOCK;
-    u32 dng_num = pxs_find_next_num(p->out_folder, first_num);
+    u32 dng_num = pxs_find_next_num((p->out_folder | (folder & PXS_CARD_B)), first_num);
     if (!dng_num) { pxs_hr_close(io); FW(free_fn, FW_FREE)(ws); return 0x75u; }
     char dpath[48];
-    pxs_dng_path(dpath, dng_num, p->out_folder);
+    pxs_dng_path(dpath, dng_num, (p->out_folder | (folder & PXS_CARD_B)));
     u8 *hdr = big_area;                                           /* header built before the drizzle uses it */
     pxs_build_dng_header_ex(hdr, &io->info[0], 1u, ow, oh, 1u);
     u32 fdng[16];
@@ -479,7 +479,7 @@ IMG_FN static u32 pxs_merge_hires(cm_t *c, pxs_t *p, u32 folder, u32 first_num, 
     pxs_jw_t jw;
     jw.open = 0u; jw.rc = 0u; jw.total = 0u; jw.t_ticks = 0u;
     if (!rc) { pxd_setup(d, ow, oh, s_q16, br, dmem); pxd_setup(d1, ow, oh, s_q16, br, dmem1); }
-    if (!rc && want_jpg && pxs_jw_open(&jw, jwmem, dng_num, p->out_folder, ow, oh, &io->info[0], 1u, 1u, p->mstat)) rc = jw.rc;
+    if (!rc && want_jpg && pxs_jw_open(&jw, jwmem, dng_num, (p->out_folder | (folder & PXS_CARD_B)), ow, oh, &io->info[0], 1u, 1u, p->mstat)) rc = jw.rc;
     const u32 *blk = io->info[0].black;
     u32 *lo = jb->lo, *hi = jb->hi;
     /* X38 pipeline (24 shots X36: the JPEG encoder took 184 s of 794 on CPU0 while CPU1 waited; 4:4:4 doubles the

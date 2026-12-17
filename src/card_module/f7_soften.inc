@@ -139,7 +139,7 @@ IMG_FN static void f7_soften(cm_t *c, const u32 *r)
     if (desc[0] != 1u || ((yb | cb | W | pitch | cpitch) & 3u) || pitch < W || cpitch < W || !W || !H) return;
     if (site == A42_S1) {
         if (!size91(W,H) || !jpeg_main_pitch_ok(W, pitch) ||
-            (yb != 0xF4C7D000u && yb != 0xF7AD8800u && yb != 0xFA934000u) || cb >= 0xFE000000u) return;
+            (yb != 0xF4C7D000u && yb != 0xF7AD8800u && yb != 0xFA934000u && yb != 0xB0CB0000u /* S101: Live Photo still in P3 */) || cb >= 0xFE000000u) return;
     } else {
         if (yb < 0xCE000000u || cb >= 0xD0000000u) return;
         /* A small preview is softened at most once per shot (header word 8 = S5, 9 = S4: last key done): RAW+JPEG

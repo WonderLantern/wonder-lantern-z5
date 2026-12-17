@@ -135,7 +135,7 @@ IMG_FN static void f5_soften(cm_t *c, const u32 *r)
     if (desc[0] != 1u || ((yb | W | pitch) & 3u) || pitch < W || !W || !H) return;
     if (site == A42_S1) {
         if (W < 3008u || W > 6016u || H < 2008u || H > 4016u || !jpeg_main_pitch_ok(W, pitch) ||
-            (yb != 0xF4C7D000u && yb != 0xF7AD8800u && yb != 0xFA934000u) || cb >= 0xFE000000u) return;
+            (yb != 0xF4C7D000u && yb != 0xF7AD8800u && yb != 0xFA934000u && yb != 0xB0CB0000u /* S101: Live Photo still in P3 */) || cb >= 0xFE000000u) return;
     } else {
         if (yb < 0xCE000000u || cb >= 0xD0000000u) return;
         e[4] = 10u;

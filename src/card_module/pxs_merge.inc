@@ -183,7 +183,9 @@ IMG_FN static void pxs_nef_path(char *p, u32 folder, u32 num)
         char ch = pf[i];
         p[n++] = ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_') ? ch : (char)((0x435344u >> (8u * i)) & 0xFFu);
     }
-    p[n++] = '_';
+    if (folder & PXS_ALT_NAME) {
+        p[n]=p[n-1]; p[n-1]=p[n-2]; p[n-2]=p[n-3]; p[n-3]='_'; ++n;
+    } else p[n++] = '_';
     pxs_put_dig(p + n, num, 4u); n += 4u;
     p[n++] = '.'; p[n++] = 'N'; p[n++] = 'E'; p[n++] = 'F';
     p[n] = 0;
@@ -195,9 +197,9 @@ IMG_FN static void pxs_nef_path(char *p, u32 folder, u32 num)
 IMG_FN static u32 pxs_dir_prefix_s(char *p, u32 folder, const volatile char *suf)
 {
     u32 n = 0u;
-    p[n++] = 'A'; p[n++] = ':'; p[n++] = '\\';
+    p[n++] = (folder & PXS_CARD_B) ? 'B' : 'A'; p[n++] = ':'; p[n++] = '\\';
     p[n++] = 'D'; p[n++] = 'C'; p[n++] = 'I'; p[n++] = 'M'; p[n++] = '\\';
-    pxs_put_dig(p + n, folder, 3u); n += 3u;
+    pxs_put_dig(p + n, folder & 0xFFFFu, 3u); n += 3u;
     for (u32 i = 0u; i < 5u; ++i) {
         char ch = suf[i];
         p[n++] = (ch >= 0x20 && ch <= 0x7E) ? ch : (char)(i < 4u ? (0x5F5A434Eu >> (8u * i)) & 0xFFu : '5');
@@ -215,8 +217,8 @@ IMG_FN static u32 pxs_dir_prefix(char *p, u32 folder)
 IMG_FN static void pxs_dng_path(char *p, u32 code, u32 folder)
 {
     u32 n = 0u, k = code >> 16;
-    if (folder) n = pxs_dir_prefix(p, folder);
-    else { p[n++] = 'A'; p[n++] = ':'; p[n++] = '\\'; }
+    if (folder & 0xffffu) n = pxs_dir_prefix(p, folder);
+    else { p[n++] = (folder & PXS_CARD_B) ? 'B' : 'A'; p[n++] = ':'; p[n++] = '\\'; }
     pxs_put_dig(p + n, code & 0xFFFFu, 4u); n += 4u;
     p[n++] = '_'; p[n++] = 'M'; p[n++] = 'R'; p[n++] = k ? (char)('1' + k) : 'G';
     p[n++] = '.'; p[n++] = 'D'; p[n++] = 'N'; p[n++] = 'G';

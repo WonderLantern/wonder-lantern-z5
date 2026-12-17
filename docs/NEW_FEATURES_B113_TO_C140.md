@@ -2,7 +2,7 @@
 
 本文写给想复刻或继续开发的人：说明 C140（固件 **C125** + 卡上模块 **C140**）相对上一次发布 B113（固件 B108 + 模块 B113）改了什么、每处改动在固件和源码里的位置，以及怎样从本仓库逐字节重建。
 
-> 当前保存测试记录修复仅通过离线测试，camera_verified: false。下列实机结论针对修复前版本。
+> **2026-12-18 模块更新**（固件 C125 不变，模块 `5b48b7f9`，各项已由作者上机验证）：见文末[第 9 节](#9-2026-12-18-模块更新--module-update)。
 
 > 原版验证状态：**C140（C125 固件 + C140 模块）已由作者在相机上验证**（2026-12-17）。各功能此前的单独上机记录写在对应小节。本仓库不含任何尼康固件字节。
 
@@ -17,7 +17,7 @@
 | 原厂更新包 `Z_5_0150.bin` | C 1.50 | `efc0ce70dcafdd96c64e95d8d50f6b7f0509fc0c2840b28d12b6f9e4877ee776` |
 | 原厂 MAIN | C 1.50 | `1d9742a951ea8a8ebe695fa9bb1f29a3be73e16dfe4a8372d997e903bbc58e98` |
 | 生成的 `EG165050.BIN` | C125 | `a425a4f3e9ae38252a1f13819cbe982898a6b9c3e5f05572210740c18606743e` |
-| `Z5APP.BIN` | C140 | `6cc2ef474cb069481fa848d614c72826868271d19cd8eac025d630e4024e5d44` |
+| `Z5APP.BIN` | C140 | `5b48b7f92a3356fc04314667c9e639d676fde744227701d024817954a80aab10` |
 | `Z5PixelShiftMerge.exe` | C140 包 | `01d542d9e98ac6b529a7d6ebee98167cbfa20b4252b392e717dc1fd93ff35458` |
 
 `patch_data/patches.json` 的内容：字库重排参数（与 B113 相同）、132 处原字节核对的修改、一段 16,124 字节的追加代码，以及卡上文件的摘要。`patch.py` 只有在最终结果等于上表哈希时才写出文件。
@@ -115,3 +115,23 @@ B108 原有的 106 处修改（字库、宽区 AF B65 的 6 个挂点、LUT 取�
 **电脑合成工具**：`tools/pixel_shift_merge/pctool/build.cmd`（Visual Studio 2022+ C 工具）。MSVC 的输出含时间戳，重新编译不会逐字节相同，但合成结果相同。
 
 **LUT 转换器**：`tools/lut_converter/Z5-LUT-Converter.html`，单个离线网页，浏览器打开即可，把 `.cube` / `.3dl` / HaldCLUT 转成 `.L84`。
+
+---
+
+## 9. 2026-12-18 模块更新 / Module update
+
+固件仍是 C125，只换卡上模块（`Z5APP.BIN` SHA-256 `5b48b7f9…ab10`，可由 `src/` 逐字节重建）。各项已上机验证。
+
+| 改动 | 原因 | 源码 |
+|---|---|---|
+| 实况照片主图也套 LUT | 实况拍照在录像管线（P3）里，主图缓冲 `0xB0CB0000` 不在白名单，且是带写回缓存的内存（PAR `0x…D0`）。现放行该属性，调色前清理并作废缓存、调色后清理缓存；记录码 `0xD5` | `lut_site.inc`（`s105_pages_ok`、`s105_cache`），颗粒/磨皮/水印白名单 |
+| 实况开着时保持单张 | 连拍档下半按预录条件不成立，拍完报 E2。释放模式设置 `0x209`（0 = 单张）在实况期间保持为 0，关闭时恢复 | `livephoto.inc`（`lp_sync_aspect`、`lp_watch`） |
+| 实况找 JPG | 按“文件命名”实际前缀（RAM `0xC2528568`）找 `PPP_nnnn` / `_PPPnnnn`（Adobe RGB），等待约 8 s；只有 NEF 时报 `0xEA`“需要JPEG” | `livephoto.inc`（`s112_path`） |
+| 开机回到 FX | 开着实况关机会留下 16:9；开机约 5 s 后若实况关且画幅为 16:9 则改回 FX | `livephoto.inc`（`lp_watch`） |
+| 时长只留 16:9；E3A 改为文字提示 | 视频始终 16:9；像素位移写卡未完成时显示“像素位移写卡中，稍候” | `livephoto.inc` |
+| 像素位移 E31 | 部分机身拍第一张即“卡满”：`0x9207` 会话张数 `+0x10` 为 0，设置 `0x1700`=1 时 `0x102196D6` 得 0 → 内部码 7 → `0x200C`。原厂会话设置后 0 补为 1 | `pxs_capture.inc`（`pxs_release_9207`） |
+| 像素位移文件夹 | 每种张数只用一个 `nnnPXSnn`（文件夹多了开机变慢） | `pxs_capture.inc` |
+| 像素位移强制 FX | 画幅停在 16:9 时拍出的 NEF 电脑工具不能读 | `pxs_capture.inc` |
+| LUT 名称 24 字符 | 配新版 `Z5-LUT-Converter.html` | `lut_site.inc`、`imenu_ext.inc` |
+
+English: firmware C125 unchanged, new card module only. Live Photo stills now get the LUT (cached P3 plane handled with cache maintenance); release mode is kept at single frame while Live Photo is on; the JPG is looked up by the real file-naming prefix (Adobe RGB form included) with an 8 s wait and a "needs JPEG" message for RAW-only; a 16:9 area left by Live Photo returns to FX at power-up; pixel shift: E31 fix (frame count 0 -> 1), one folder per shot count, FX forced while shooting; LUT names up to 24 characters. All tested on camera.

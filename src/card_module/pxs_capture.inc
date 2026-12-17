@@ -190,6 +190,8 @@ typedef struct {
     /* X47 (user 2026-12-12: names that show a set is pixel shift): folder suffix 0x0400 "PXSnn" (nn = shots), file
      * prefix 0x0500 "PXS" during the run; read-backs, the original values and the folders probed (pxs_t + 0x23D8) */
     u32 nm_suf_rb[2], nm_pfx_rb, nm_suf_orig[2], nm_pfx_orig, nm_wrc, nm_probes, nm_restored;
+    volatile u32 card_status;  /* A102 +0x23FC */
+    u32 reuse_nf[4];           /* S109 +0x2400: reused folder per PXS04/08/16/24 (this power-up) */
 } pxs_t;
 _Static_assert(__builtin_offsetof(pxs_t, state) == 0x18u && __builtin_offsetof(pxs_t, merge_pct) == 0x20u &&
                __builtin_offsetof(pxs_t, ov_owned) == 0x650u && __builtin_offsetof(pxs_t, ov_paints) == 0x670u &&
@@ -202,7 +204,7 @@ _Static_assert(__builtin_offsetof(pxs_t, drop_ms) == 0x688u && __builtin_offseto
                __builtin_offsetof(pxs_t, bench2) == 0x2330u &&
                __builtin_offsetof(pxs_t, w_seq) == 0x2374u && __builtin_offsetof(pxs_t, hr_tiles0) == 0x2394u &&
                __builtin_offsetof(pxs_t, out_folder) == 0x23B4u &&
-               __builtin_offsetof(pxs_t, nm_suf_rb) == 0x23D8u && sizeof(pxs_t) <= 0x2400u,
+               __builtin_offsetof(pxs_t, nm_suf_rb) == 0x23D8u && __builtin_offsetof(pxs_t, card_status) == 0x23FCu && __builtin_offsetof(pxs_t, reuse_nf) == 0x2400u && sizeof(pxs_t) == 0x2410u,
                "X25/X27 ptp_read_pxs.py offsets");
 _Static_assert(__builtin_offsetof(cm_t, burst_viewall_off) == 0xAACu && __builtin_offsetof(bt_t, pxs_mem) == 0x16Cu,
                "X20 pxs_overlay.h anchor chain (C118: +0x16C)");
@@ -299,6 +301,7 @@ IMG_FN static u32 pxs_release_9207(void)
     ((volatile u16 *)req)[3] = 0x9207u;
     req[3] = 0xFFFFFFFFu;
     ((void (*)(u32 *, u32))0x10317623u)(req, PXS_BT_SESSION);
+    if (!PXS_W(PXS_BT_SESSION + 0x10u)) PXS_W(PXS_BT_SESSION + 0x10u) = 1u;   /* A109: E31 (host count 0) */
     ((void (*)(u32))0x103565C1u)(1u);
     ((void (*)(u32))0x1030872Fu)(req[2]);
     r = ((u32 (*)(u32, u32))(PXS_FN_BT_START | 1u))(PXS_BT_SESSION, *(volatile u32 *)PXS_BT_PARAM);
@@ -681,6 +684,14 @@ IMG_FN static void pxs_pop_update(cm_t *c, u32 pct, u32 done)
     h[1]++; h[6] = prog; h[7] = *(volatile u32 *)CM_MS_CLOCK | 1u;
 }
 
+/* A102, C140 bench build. Keep the A/B discriminator outside the actual DCF number. */
+#define PXS_CARD_B 0x10000u
+#define PXS_ALT_NAME 0x20000u
+#define PXS_WAITING 0x80000000u
+#define PXS_TIMEOUT 0x40000000u
+#define PXS_REFRESHED 0x20000000u
+
+
 #include "pxs_merge.inc"
 
 /* ===== Bilingual UTF-16 label helpers (zero .rodata references for imgcheck) ===== */
@@ -741,7 +752,7 @@ IMG_FN static void pxs_sub_labels(cm_t *c)
 
     /* Row 0: Start / Stop */
     n = 0u;
-    if (st == PXS_ST_ARMED || st == PXS_ST_RUNNING) {
+    if (st == PXS_ST_ARMED || st == PXS_ST_RUNNING || st == PXS_ST_MERGING) {
         if (hans) { b[n++] = 0x505Cu; b[n++] = 0x6B62u; b[n++] = 0x62CDu; b[n++] = 0x6444u; } /* 停止拍摄 */
         else { b[n++] = 'S'; b[n++] = 't'; b[n++] = 'o'; b[n++] = 'p'; }
     } else {
@@ -796,7 +807,13 @@ IMG_FN static void pxs_sub_labels(cm_t *c)
 
     /* Row 4: Status */
     n = 0u;
-    if (st == PXS_ST_MERGING && p) {
+    if (p && (p->card_status & PXS_WAITING)) {
+        if (hans) { b[n++]=0x7B49u; b[n++]=0x5F85u; b[n++]=0x5199u; b[n++]=0x5361u; }
+        else { b[n++]='W'; b[n++]='r'; b[n++]='i'; b[n++]='t'; b[n++]='i'; b[n++]='n'; b[n++]='g'; }
+    } else if (st == PXS_ST_DONE && (p->card_status & PXS_TIMEOUT)) {
+        if (hans) { b[n++]=0x5B8Cu; b[n++]=0x6210u; b[n++]=' '; b[n++]=0x8BF7u; b[n++]=0x67E5u; b[n++]=0x5361u; }
+        else { b[n++]='C'; b[n++]='h'; b[n++]='e'; b[n++]='c'; b[n++]='k'; b[n++]=' '; b[n++]='c'; b[n++]='a'; b[n++]='r'; b[n++]='d'; }
+    } else if (st == PXS_ST_MERGING && p) {
         if (hans) { b[n++] = 0x5408u; b[n++] = 0x6210u; b[n++] = 0x4E2Du; b[n++] = ' '; } /* 合成中  */
         else { b[n++] = 'D'; b[n++] = 'N'; b[n++] = 'G'; b[n++] = ' '; }
         pxs_put_u(b, &n, p->merge_pct); b[n++] = '%';
@@ -805,7 +822,9 @@ IMG_FN static void pxs_sub_labels(cm_t *c)
         else { b[n++] = 'D'; b[n++] = 'o'; b[n++] = 'n'; b[n++] = 'e'; b[n++] = ':'; b[n++] = ' '; }
         if (p->dng_num) {
             b[n++] = 'D'; b[n++] = 'N'; b[n++] = 'G'; b[n++] = ' ';
-            pxs_put_u(b, &n, p->dng_num & 0xFFFFu);
+            char digits[4];
+            pxs_put_dig(digits, p->dng_num & 0xFFFFu, 4u);
+            for (u32 i = 0; i < 4u; ++i) b[n++] = (u16)digits[i];
         } else {
             pxs_put_u(b, &n, p->shots_done); b[n++] = '/'; pxs_put_u(b, &n, p->shots);
         }
@@ -825,6 +844,119 @@ IMG_FN static void pxs_sub_labels(cm_t *c)
         else { b[n++] = 'R'; b[n++] = 'e'; b[n++] = 'a'; b[n++] = 'd'; b[n++] = 'y'; }
     }
     pxs_set_slot(b, n, PXS_SLOT_ROW0 + 4u);
+}
+
+/* PAGE0 is shared by the extension pages. It can retain the old header when
+ * the user goes back or half-presses. Require the actual top of the menu stack
+ * (C1.50, see research/qemu/q3_display.py native_menu_snapshot). */
+IMG_FN static u32 pxs_top(cm_t *c)
+{
+    if (*(volatile u32 *)CURRENT_PAGE != PAGE_MENU || !BTP(c) || !BTP(c)->pxs_hdr) return 0u;
+    u32 a = *(volatile u32 *)0xC181DFD0u;
+    if ((a & 3u) || a < RAM_LO || a > RAM_HI-16u) return 0u;
+    volatile u32 *s = (volatile u32 *)a;
+    u32 stride = s[0], count = s[2], base = s[3];
+    if (stride < 4u || stride > 256u || !count || count > 256u ||
+        ((stride | base) & 3u) || base < RAM_LO || base > RAM_HI-count*stride) return 0u;
+    u32 top = *(volatile u32 *)(base+(count-1u)*stride);
+    if ((top & 3u) || top < RAM_LO || top > RAM_HI-44u) return 0u;
+    return *(volatile u32 *)top == 2u && ((volatile u32 *)top)[10] == BTP(c)->pxs_hdr &&
+           ((volatile u32 *)PAGE0)[10] == BTP(c)->pxs_hdr;
+}
+
+/* Never issue OPEN_PAGE from the capture task. Repaint only an existing page. */
+IMG_FN static void pxs_update_open(cm_t *c, pxs_t *p)
+{
+    if (!pxs_top(c)) return;
+    pxs_sub_labels(c);
+    if (!pxs_top(c)) return;
+    FW(refresh_fn, REFRESH)(REFRESH_ARG, 3u, 7u);
+    p->card_status |= PXS_REFRESHED;
+}
+
+IMG_FN static u32 pxs_probe_num(u32 route, u32 num, u32 jpeg)
+{
+    char path[48];
+    pxs_nef_path(path, route, num);
+    if (jpeg) {
+        u32 n = 0;
+        while (path[n]) ++n;
+        path[n-3]='J'; path[n-2]='P'; path[n-1]='G';
+    }
+    return pxs_file_exists(path);
+}
+
+/* Require a complete consecutive set on one drive. Never count a backup
+ * twice or assemble a set across cards. Only poll the missing tail while
+ * writing. Verify the other files once the tail is visible. */
+IMG_FN static u32 pxs_wait_cards(cm_t *c, pxs_t *p, u32 folder, u32 before, u32 shots, u32 merge)
+{
+    u32 start = *(volatile u32 *)CM_MS_CLOCK;
+    u32 limit = shots >= 16u ? 40000u : 15000u;
+    u32 jpeg = !merge && *(volatile u32 *)0xC252856Cu == 3u;
+    u32 found = 0u, chosen = 0u, seen = 0u, complete = 0u, single_at = 0u;
+    p->card_status = PXS_WAITING;
+    pxs_update_open(c,p);
+    for (u32 pass=0; pass<160u && !p->cancel; ++pass) {
+        if (merge) pxs_pop_update(c,0u,0u);
+        u32 tail = *(volatile u16 *)PXS_DCF_LASTNUM;
+        u32 tf = *(volatile u16 *)(PXS_DCF_LASTNUM-2u);
+        u32 cand[4];
+        cand[0] = (p->pf_dcf & 65535u)==folder ? p->pf_dcf>>16 : 0u;
+        cand[1] = before+1u;
+        cand[2] = tf==folder && tail>=shots ? tail+1u-shots : 0u;
+        cand[3] = p->out_folder ? 1u : 0u;
+        if (found) cand[0]=found+1u-shots;
+        for (u32 k=0; k<4u && !p->cancel; ++k) {
+            u32 first=cand[k], last=first+shots-1u;
+            if (!first || last>9999u || (!p->out_folder && first<=before)) continue;
+            u32 dup=0u;
+            for (u32 j=0; j<k; ++j) if (first==cand[j]) dup=1u;
+            if (dup) continue;
+            if (found && last != found) continue;
+            u32 have=0u, done=0u, route=0u;
+            for (u32 drive=0; drive<2u; ++drive) {
+                if (complete & (1u<<drive)) {
+                    have |= 1u<<drive; done |= 1u<<drive;
+                    if (!route) route=chosen;
+                    continue;
+                }
+                u32 r=folder | (drive ? PXS_CARD_B : 0u);
+                if (!pxs_probe_num(r,first,jpeg)) {
+                    r |= PXS_ALT_NAME;
+                    if (!pxs_probe_num(r,first,jpeg)) continue;
+                }
+                have |= 1u<<drive;
+                if (!pxs_probe_num(r,last,jpeg)) continue;
+                u32 n=first+1u;
+                for (; n<last && !p->cancel; ++n) if (!pxs_probe_num(r,n,jpeg)) break;
+                if (n!=last) continue;
+                done |= 1u<<drive;
+                if (!route) route=r;
+            }
+            seen |= have;
+            if (done) {
+                u32 now=*(volatile u32 *)CM_MS_CLOCK;
+                if (!found) single_at=now;
+                found=last; chosen=route; complete=done;
+                /* A short burst can finish on A before B exposes its first file.
+                 * Once both drives have been seen, wait for both complete sets. */
+                if (done==3u || (seen==done && now-single_at>=(shots<16u ? 2500u : 1500u))) goto ready;
+                break;
+            }
+        }
+        if ((u32)(*(volatile u32 *)CM_MS_CLOCK-start)>=limit) break;
+        pxs_sleep(250u);
+    }
+    if (!p->cancel) p->card_status |= PXS_TIMEOUT;
+ready:
+    if (!p->cancel && found) pxs_sleep(merge ? 1000u : 500u);
+    p->mstat[PXM_WAIT_MS]=*(volatile u32 *)CM_MS_CLOCK-start;
+    p->mstat[PXM_FIND_N]=jpeg ? 0u : found;
+    p->card_status=(p->card_status & PXS_TIMEOUT) | seen | (complete<<2) |
+        (chosen & (PXS_CARD_B|PXS_ALT_NAME)) | (jpeg<<8);
+    if (!jpeg && found) { p->hint_folder=folder; p->nef_hint=found; }
+    return found;
 }
 
 IMG_FN static void pxs_show(cm_t *c, u32 refresh)
@@ -879,6 +1011,7 @@ IMG_FN static u32 pxs_start_ok(u32 a0, u32 a1, u32 a2, u32 a3)
         return 0u;
     }
 #endif
+    p->card_status = 0u;
     p->cancel = 0u;
     p->lv_ticks = 0u;
     p->pre_done = 0u;
@@ -935,16 +1068,12 @@ IMG_FN static void pxs_prescan(pxs_t *p)
     if (fl >= 100u && fl <= 999u) dcf_folder = fl;
     for (u32 i = 0u; i < 48u; ++i) p->mstat[i] = 0u;   /* X19: before the scan (it sets PXM_HINT) */
     u32 ft0 = *(volatile u32 *)CM_MS_CLOCK;
-    /* X31: after a power-on there is no hint and the scan took ~5 s. The camera keeps its last DCF file number
-     * at 0xC18D4C38 (u16, folder at 0xC18D4C36; found 2026-12-12: 3752 / 0x70 next to "NCZ_5" when DSC_3752
-     * was the last file). Used only as a hint: pxs_find_last_hinted still checks the files, so a wrong value
-     * just costs the old scan. */
-    if (!p->nef_hint || p->hint_folder != dcf_folder) {
-        u32 fnum = *(volatile u16 *)PXS_DCF_LASTNUM, ffld = *(volatile u16 *)(PXS_DCF_LASTNUM - 2u);
-        p->pre_dcf = fnum | (ffld << 16);
-        if (ffld == dcf_folder && fnum >= 1u && fnum <= 9999u) { p->nef_hint = fnum; p->hint_folder = dcf_folder; }
-    }
-    p->pre_nef = pxs_find_last_hinted(p, dcf_folder);   /* X19: walk up from the last known NEF */
+    /* A102: a prior folder's last NEF may be many sets behind the global
+       DCF counter. Use DCF as a hint only; validate the actual set after release. */
+    u32 num = *(volatile u16 *)PXS_DCF_LASTNUM;
+    u32 folder = *(volatile u16 *)(PXS_DCF_LASTNUM - 2u);
+    p->pre_dcf = num | (folder << 16);
+    p->pre_nef = num && num<=9999u ? num : (p->hint_folder==dcf_folder ? p->nef_hint : 0u);
     p->mstat[PXM_PRESCAN_MS] = *(volatile u32 *)CM_MS_CLOCK - ft0;
     p->pre_folder = dcf_folder;
     p->pre_done = 1u;
@@ -998,6 +1127,7 @@ IMG_FN static void pxs_run_series(cm_t *c, bt_t *bt, pxs_t *p)
     u32 orig_comp   = ((u32 (*)(u32))(PXS_FN_SET_READ | 1u))(PXS_KEY_RAW_COMP);
     u32 orig_depth  = ((u32 (*)(u32))(PXS_FN_SET_READ | 1u))(PXS_KEY_RAW_DEPTH);
     u32 forced_silent = 0u, forced_comp = 0u, forced_depth = 0u;
+    u32 orig_area = ((u32 (*)(u32))(PXS_FN_SET_READ | 1u))(0x0402u) & 0xFFu, forced_area = 0u;   /* S110 */
     p->dng_num = 0u;
     p->merge_rc = 0u;
     p->merge_ms = 0u;
@@ -1022,7 +1152,11 @@ IMG_FN static void pxs_run_series(cm_t *c, bt_t *bt, pxs_t *p)
         ((u32 (*)(u32, u32))(PXS_FN_SET_WRITE | 1u))(PXS_KEY_RAW_DEPTH, 1u);
         forced_depth = 1u;
     }
-    if (forced_silent || forced_comp || forced_depth) pxs_sleep(250u);
+    if (orig_area != 0u) {                         /* S110: FX only (PC tool + merge); e.g. 16:9 left by Live Photo */
+        ((u32 (*)(u32, u32))(PXS_FN_SET_WRITE | 1u))(0x0402u, 0u);
+        forced_area = 1u;
+    }
+    if (forced_silent || forced_comp || forced_depth || forced_area) pxs_sleep(250u);
 
     for (u32 i = 0u; i < PXS_MAX_SHOTS; ++i) {
         u32 *fw = (u32 *)&p->frames[i];
@@ -1047,6 +1181,7 @@ IMG_FN static void pxs_run_series(cm_t *c, bt_t *bt, pxs_t *p)
     if (p->tmp.status || p->tmp.d2_cache != 1u) {
         if (forced_silent) ((u32 (*)(u32, u32))(PXS_FN_SET_WRITE | 1u))(PXS_KEY_SILENT, orig_silent);
         if (forced_comp)   ((u32 (*)(u32, u32))(PXS_FN_SET_WRITE | 1u))(PXS_KEY_RAW_COMP, orig_comp);
+        if (forced_area) ((u32 (*)(u32, u32))(PXS_FN_SET_WRITE | 1u))(0x0402u, orig_area);
         if (forced_depth)  ((u32 (*)(u32, u32))(PXS_FN_SET_WRITE | 1u))(PXS_KEY_RAW_DEPTH, orig_depth);
         p->err_stage = 0u;
         p->err_code = p->tmp.status ? p->tmp.status : 0x11u;
@@ -1066,6 +1201,7 @@ IMG_FN static void pxs_run_series(cm_t *c, bt_t *bt, pxs_t *p)
         pxs_pc_mode(0u);
         if (forced_silent) ((u32 (*)(u32, u32))(PXS_FN_SET_WRITE | 1u))(PXS_KEY_SILENT, orig_silent);
         if (forced_comp)   ((u32 (*)(u32, u32))(PXS_FN_SET_WRITE | 1u))(PXS_KEY_RAW_COMP, orig_comp);
+        if (forced_area) ((u32 (*)(u32, u32))(PXS_FN_SET_WRITE | 1u))(0x0402u, orig_area);
         if (forced_depth)  ((u32 (*)(u32, u32))(PXS_FN_SET_WRITE | 1u))(PXS_KEY_RAW_DEPTH, orig_depth);
         p->state = PXS_ST_ERR;
         p->total_ms = *(volatile u32 *)CM_MS_CLOCK - run_t0;
@@ -1094,6 +1230,28 @@ IMG_FN static void pxs_run_series(cm_t *c, bt_t *bt, pxs_t *p)
         /* X47: next number with no folder of this camera (original suffix) or of a pixel-shift run (PXS04/08/16/24):
          * NC_FLLST.DAT is in every folder the camera made. Also right after a power-off (pf_last lost). */
         u32 nf = (p->pf_last > p->pf_orig ? p->pf_last : p->pf_orig) + 1u;
+        /* S109: reuse an existing folder of this shot count (one folder per count, not one per set) */
+        u32 ri = shots >= 20u ? 3u : shots >= 10u ? 2u : shots >= 8u ? 1u : 0u, reuse = 0u;
+        {
+            u32 rw[2];
+            rw[0] = 0x00535850u | ((shots >= 20u ? '2' : shots >= 10u ? '1' : '0') << 24);
+            rw[1] = (u32)(shots >= 20u ? '4' : shots >= 10u ? '6' : shots >= 8u ? '8' : '4');
+            u32 hi = p->pf_orig + 60u > 999u ? 999u : p->pf_orig + 60u;
+            u32 k = p->reuse_nf[ri], again = 0u;
+            for (u32 cand = (k > p->pf_orig && k <= 999u) ? k : p->pf_orig + 1u; cand <= hi && !reuse; ++cand) {
+                char dp[64];
+                u32 n = pxs_dir_prefix_s(dp, cand, (const volatile char *)rw);
+                dp[n++] = 'N'; dp[n++] = 'C'; dp[n++] = '_'; dp[n++] = 'F'; dp[n++] = 'L'; dp[n++] = 'L'; dp[n++] = 'S';
+                dp[n++] = 'T'; dp[n++] = '.'; dp[n++] = 'D'; dp[n++] = 'A'; dp[n++] = 'T'; dp[n] = 0;
+                p->nm_probes++;
+                u32 hit = pxs_file_exists(dp);
+                if (!hit) { dp[0] = 'B'; hit = pxs_file_exists(dp); }
+                if (hit) reuse = cand;
+                else if (cand == k && !again) { again = 1u; cand = p->pf_orig; }   /* cached one gone: rescan once */
+            }
+        }
+        if (reuse) nf = reuse;
+        else
         for (; nf <= 999u; ++nf) {
             u32 used = 0u;
             for (u32 s = 0u; s < 5u && !used; ++s) {
@@ -1109,6 +1267,7 @@ IMG_FN static void pxs_run_series(cm_t *c, bt_t *bt, pxs_t *p)
                 dp[n++] = 'T'; dp[n++] = '.'; dp[n++] = 'D'; dp[n++] = 'A'; dp[n++] = 'T'; dp[n] = 0;
                 p->nm_probes++;
                 used = pxs_file_exists(dp);
+                if (!used) { dp[0]='B'; used=pxs_file_exists(dp); }
             }
             if (!used) break;
         }
@@ -1128,7 +1287,7 @@ IMG_FN static void pxs_run_series(cm_t *c, bt_t *bt, pxs_t *p)
             p->nm_suf_rb[0] = ((volatile u32 *)PXS_DCF_SUFFIX)[0]; p->nm_suf_rb[1] = ((volatile u16 *)PXS_DCF_SUFFIX)[2];
             p->nm_pfx_rb = *(volatile u32 *)PXS_DCF_PREFIX;
             p->pf_new = nf;
-            if (p->pf_rb == nf) { dcf_folder = nf; p->out_folder = nf; p->pf_last = nf; }
+            if (p->pf_rb == nf) { dcf_folder = nf; p->out_folder = nf; p->pf_last = nf; p->reuse_nf[ri] = nf; }
         }
     }
 
@@ -1289,10 +1448,11 @@ IMG_FN static void pxs_run_series(cm_t *c, bt_t *bt, pxs_t *p)
     }
 
     if (pcm_on) pxs_pc_mode(0u);
-    if (forced_silent || forced_comp || forced_depth) {
+    if (forced_silent || forced_comp || forced_depth || forced_area) {
         pxs_sleep(100u);
         if (forced_silent) ((u32 (*)(u32, u32))(PXS_FN_SET_WRITE | 1u))(PXS_KEY_SILENT, orig_silent);
         if (forced_comp)   ((u32 (*)(u32, u32))(PXS_FN_SET_WRITE | 1u))(PXS_KEY_RAW_COMP, orig_comp);
+        if (forced_area) ((u32 (*)(u32, u32))(PXS_FN_SET_WRITE | 1u))(0x0402u, orig_area);
         if (forced_depth)  ((u32 (*)(u32, u32))(PXS_FN_SET_WRITE | 1u))(PXS_KEY_RAW_DEPTH, orig_depth);
     }
 
@@ -1301,23 +1461,14 @@ IMG_FN static void pxs_run_series(cm_t *c, bt_t *bt, pxs_t *p)
         p->ov_paints = 0u; p->ov_passes = 0u;   /* X20: per-run counters (owned surfaces stay until erased) */
         __asm__ volatile ("dmb sy" ::: "memory");
         p->state = PXS_ST_MERGING;
-        /* Poll up to 15 s until all 4 new uncompressed 44 MB NEFs are flushed to SD */
-        u32 wt0 = *(volatile u32 *)CM_MS_CLOCK;
-        for (u32 w = 0u; w < 20u; ++w) { pxs_pop_update(c, 0u, 0u); pxs_sleep(100u); }   /* X19: box at 0 % at once */
-        for (u32 w = 0u; w < (shots >= 16u ? 80u : 26u) && !p->cancel; ++w) {   /* X28: 24 NEFs may need ~40 s */
-            last_nef = pxs_find_nef_after(dcf_folder, before_nef);   /* X14: short upward scan */
-            if (last_nef >= before_nef + shots) break;
-            pxs_sleep(500u);
-        }
-        if (last_nef < before_nef + shots) last_nef = pxs_find_last_nef(dcf_folder);   /* X13 full scan fallback */
-        for (u32 w = 0u; w < 10u; ++w) { pxs_pop_update(c, 0u, 0u); pxs_sleep(100u); }   /* 1 s FAT flush margin */
-        p->mstat[PXM_WAIT_MS] = *(volatile u32 *)CM_MS_CLOCK - wt0;
-        p->mstat[PXM_FIND_N] = last_nef;
-        if (last_nef) { p->nef_hint = last_nef; p->hint_folder = dcf_folder; }
+        last_nef = pxs_wait_cards(c,p,dcf_folder,before_nef,shots,1u);
+        if (p->cancel) goto restore_folder;
+        pxs_update_open(c,p);
+        u32 route = dcf_folder | (p->card_status & (PXS_CARD_B | PXS_ALT_NAME));
         u32 mt0 = *(volatile u32 *)CM_MS_CLOCK;
         if (last_nef < shots) p->merge_rc = 0x42u;
         else if (shots >= 4u) {   /* X46: 4 / 8 shots by measured shifts too (pxs_merge_4shot kept, unused) */
-            p->merge_rc = pxs_merge_hires(c, p, dcf_folder, last_nef - (shots - 1u), shots);   /* X28 */
+            p->merge_rc = pxs_merge_hires(c, p, route, last_nef - (shots - 1u), shots);   /* X28 */
             p->w_busy = 0u;                                                                       /* X35 */
         }
         else p->merge_rc = pxs_merge_4shot(c, p, dcf_folder, last_nef - (shots - 1u), shots);
@@ -1332,14 +1483,9 @@ IMG_FN static void pxs_run_series(cm_t *c, bt_t *bt, pxs_t *p)
 
     /* C140: no merge: the run's folder / file prefix stay until its last NEF is on the card (the merge waits too) */
     if (!do_merge && p->pf_new && p->shots_done == shots && !p->err_code && !p->cancel) {
-        for (u32 w = 0u; w < (shots >= 16u ? 80u : 26u) && !p->cancel; ++w) {
-            last_nef = pxs_find_nef_after(dcf_folder, before_nef);
-            if (last_nef >= before_nef + shots) { p->nef_hint = last_nef; p->hint_folder = dcf_folder; break; }
-            pxs_sleep(500u);
-        }
-        pxs_sleep(500u);
+        pxs_wait_cards(c,p,dcf_folder,before_nef,shots,0u);
     }
-
+restore_folder:
     if (p->pf_new && p->pf_orig >= 100u && p->pf_orig <= 999u) {   /* X44: back to the user's folder */
         ((u32 (*)(u32, u32))(PXS_FN_SET_WRITE | 1u))(PXS_KEY_FOLDER, p->pf_orig);
         p->pf_restored = ((u32 (*)(u32))(PXS_FN_SET_READ | 1u))(PXS_KEY_FOLDER) & 0xFFFFu;
@@ -1460,6 +1606,7 @@ IMG_FN static void pxs_watch(cm_t *c)
                 p->err_stage = 0u;
                 p->err_code = 0x10u;   /* VR OFF or did not exit menu within 30 s */
                 p->state = PXS_ST_ERR;
+                pxs_update_open(c,p);
             }
             return;
         }
@@ -1494,6 +1641,7 @@ IMG_FN static void pxs_watch(cm_t *c)
             p->err_stage = 1u;
             p->err_code = 0x10u;   /* VR did not wake after the delay */
             p->state = PXS_ST_ERR;
+            pxs_update_open(c,p);
         }
         return;
     }
@@ -1502,6 +1650,7 @@ IMG_FN static void pxs_watch(cm_t *c)
 
     p->state = PXS_ST_RUNNING;
     pxs_run_series(c, bt, p);
+    pxs_update_open(c,p);
 }
 
 /* Write 'PXSV' v3 diagnostic block at DIAG + 0x3F800 (2 KB clean region). */

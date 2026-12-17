@@ -36,6 +36,17 @@ IMG_FN static u32 a42_short_mmu(void)
     return (sctlr & 1u) && !(ttbcr & 0x80000000u);
 }
 
+/* S101: the Live Photo still (taken in P3) has its main planes at 0xB0CB0000, not at a stock photo address:
+ * every 4 KiB page of [lo, hi) must be mapped flat, writable and normal (same rule as f7_pages_ok). */
+IMG_FN static u32 s101_pages_ok(u32 lo, u32 hi)
+{
+    for (u32 i = lo & ~0xFFFu; i < hi; i += 0x1000u) {
+        u32 par = jpeg_translate(i, 1u);
+        if ((par & 0x7Du) || ((par & 2u) ? ((par ^ i) & 0xFF000000u) : ((par ^ i) & 0xFFFFF000u))) return 0u;
+    }
+    return 1u;
+}
+
 #ifndef JPEG_A43
 static inline __attribute__((always_inline)) u32 a42_grain_word(u32 v, u32 *seed)
 {
@@ -195,7 +206,7 @@ IMG_FN static void jpeg_a42(u32 *q, const volatile u8 *desc, u32 call, u32 seed
     if (desc[0] != 1u || ((yb | width | pitch) & 3u) || pitch < width) return;
     if (call == A42_S1 || raw_preview) {
         if (!size91(width,rows) || !jpeg_main_pitch_ok(width, pitch) ||
-            (yb != 0xF4C7D000u && yb != 0xF7AD8800u && yb != 0xFA934000u) || cb >= 0xFE000000u)
+            (yb != 0xF4C7D000u && yb != 0xF7AD8800u && yb != 0xFA934000u && yb != 0xB0CB0000u /* S101: Live Photo still in P3 */) || cb >= 0xFE000000u)
             return;
     } else {
         if (yb < 0xCE000000u || cb >= 0xD0000000u) return;
@@ -207,6 +218,7 @@ IMG_FN static void jpeg_a42(u32 *q, const volatile u8 *desc, u32 call, u32 seed
     if (end > cb) return;
     q[16] = 4u;
     if (!a42_short_mmu()) return;
+    if (yb == 0xB0CB0000u && (!s101_pages_ok(yb, end) || !s101_pages_ok(cb, cb + (rows - 1u) * pitch + width))) return;
 
 #ifdef JPEG_A43
     q[16] = 6u;

@@ -26,7 +26,7 @@ IMG_FN static void stamp_capture(u32 style, const volatile u8 *desc, u32 call, u
         return;
     if (call == A42_S1) {
         if (w < 1600u || w > 6016u || h < 640u || !jpeg_main_pitch_ok(w, ys) ||
-            (y != 0xF4C7D000u && y != 0xF7AD8800u && y != 0xFA934000u))
+            (y != 0xF4C7D000u && y != 0xF7AD8800u && y != 0xFA934000u && y != 0xB0CB0000u /* S101: Live Photo still in P3 */))
             return;
         limit = y == 0xFA934000u ? 0xFD78F800u : y + 0x02E5B800u;
     } else {
@@ -45,6 +45,7 @@ IMG_FN static void stamp_capture(u32 style, const volatile u8 *desc, u32 call, u
     stamp_layout_t layout;
     if (!stamp_layout(&layout, w, h, date, time, shot[0x260Du], style) || !a42_short_mmu())
         return;
+    if (y == 0xB0CB0000u && (!s101_pages_ok(y, y + span) || !s101_pages_ok(c, c + span))) return;   /* S101 */
     stamp_rect_t bounds;
     stamp_raw_rect(&bounds, &layout, layout.left - (int)layout.scale,
                    layout.left + (int)(14u * layout.count * layout.scale));

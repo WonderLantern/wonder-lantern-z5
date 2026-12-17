@@ -25,7 +25,7 @@ IMG_FN static void lut_lv_fit(custom_disp_state *s, const u16 *t, u32 str);
 #define LUT_NAME_BYTES 52u                                         /* 'Z5NM' + 32 B UTF-16LE + 16 B ASCII */
 #define LUT_FILE_MAX (LUT_FILE_BYTES + LUT_NAME_BYTES)              /* 29,552 */
 #define LUT_SLOTS 16u
-#define LUT_NAME_SLOT 48u                                          /* per slot: 16 u16 Chinese + 16 B English */
+#define LUT_NAME_SLOT 72u                                          /* per slot: 24 u16 Chinese + 24 B English */
 #define LUT_MEM (LUT_FILE_MAX + 4u + 256u + 4u * 4913u + 2u * 4913u + 2u * 6016u + 64u)
 
 #define s32 s32_v
@@ -75,14 +75,26 @@ IMG_FN static u32 lut_open_file(cm_t *c, u32 *file, u32 mode, u32 *length)
 }
 
 /* Name of slot `mode` from a 52-byte block (0 = none: the file has no block, the menu shows 自定义 / Custom). */
-IMG_FN static void lut_set_name(custom_disp_state *s, u32 mode, const u8 *blk)
+IMG_FN static void lut_set_name(custom_disp_state *s, u32 mode, const u8 *blk, const u32 *tail)
 {
     u32 bit = 1u << mode;
     s->lut_missing &= ~bit;
     s->lut_named &= ~bit;
     if (!s->lut_names || !blk || blk[0] != 'Z' || blk[1] != '5' || blk[2] != 'N' || blk[3] != 'M') return;
     u8 *d = (u8 *)s->lut_names + (mode - 1u) * LUT_NAME_SLOT;
-    for (u32 i = 0; i < LUT_NAME_SLOT; ++i) d[i] = blk[4u + i];
+    for (u32 i=0; i<72u; ++i) d[i]=0;
+    for (u32 i=0; i<32u; ++i) d[i]=blk[4u+i];
+    for (u32 i=0; i<16u; ++i) d[48u+i]=blk[36u+i];
+    if (tail && tail[0]==0x34324e5au) {
+        const u8 *x=(const u8 *)tail;
+        u32 hash=2166136261u;
+        for (u32 i=0;i<52u;++i) hash=(hash^blk[i])*16777619u;
+        for (u32 i=4;i<28u;++i) hash=(hash^x[i])*16777619u;
+        if (hash==tail[7]) {
+            for (u32 i=0;i<16u;++i) d[32u+i]=x[4u+i];
+            for (u32 i=0;i<8u;++i) d[64u+i]=x[20u+i];
+        }
+    }
     s->lut_named |= bit;
 }
 
@@ -136,10 +148,10 @@ IMG_FN static void lut_row_styles(custom_disp_state *s)
 IMG_FN static void lut_scan_names(cm_t *c, custom_disp_state *s)
 {
     u32 file[16], length;
-    u8 blk[LUT_NAME_BYTES + 4u];
+    u8 blk[LUT_NAME_BYTES + 4u]; u32 tail[8];
     for (u32 mode = 1u; mode <= LUT_SLOTS; ++mode) {
         if (!lut_open_file(c, file, mode, &length)) {
-            lut_set_name(s, mode, 0);
+            lut_set_name(s, mode, 0, 0);
             s->lut_missing |= 1u << mode;
             continue;
         }
@@ -148,8 +160,9 @@ IMG_FN static void lut_scan_names(cm_t *c, custom_disp_state *s)
 #ifdef LUT_THUMBS
         lut_thumb_read(s, file, mode, length);
 #endif
+        u32 extra=ok && length==0x410000u && FW(readat_fn,FW_READAT)(file,tail,65024u,32u)==1;
         FW(close_fn, FW_CLOSE)(file);
-        lut_set_name(s, mode, ok ? blk : 0);
+        lut_set_name(s, mode, ok ? blk : 0, extra ? tail : 0);
     }
 }
 
@@ -168,6 +181,7 @@ IMG_FN static u32 lut_load(cm_t *c, custom_disp_state *s)
     }
     lut_mem_t m;
     lut_layout((u8 *)s->lut_mem, &m);
+    u32 tail[8],extra=0u;
     u32 file[16], length = 0u, err = 2u;   /* error codes shown after "!": 1 memory 2 open 3 size 4 read 5 header */
     if (lut_open_file(c, file, s->lut_mode, &length)) {
         err = 3u;
@@ -175,6 +189,7 @@ IMG_FN static u32 lut_load(cm_t *c, custom_disp_state *s)
             /* 512 bytes per read, as the WAV loader: one large read fails on the camera (F/B86 camera "!").
              * B98: a thumbnail may follow the name block; only the table and the name are read here. */
             l84_prepare(s,file,length);
+            extra=length==0x410000u && FW(readat_fn,FW_READAT)(file,tail,65024u,32u)==1;
             if (length > LUT_FILE_MAX) length = LUT_FILE_MAX;
             err = 0u;
             for (u32 off = 0; off < length; off += 512u) {
@@ -193,7 +208,7 @@ IMG_FN static u32 lut_load(cm_t *c, custom_disp_state *s)
     for (u32 i = 8u; !err && i < 14u; ++i) if (h[i]) err = 5u;            /* domain min 0 */
     for (u32 i = 14u; !err && i < 20u; ++i) if (h[i] != 0xFFu) err = 5u;  /* domain max 65535 */
     if (err) { s->lut_error = err; return 0u; }
-    lut_set_name(s, s->lut_mode, length == LUT_FILE_MAX ? h + LUT_FILE_BYTES : 0);
+    lut_set_name(s, s->lut_mode, length == LUT_FILE_MAX ? h + LUT_FILE_BYTES : 0, extra ? tail : 0);
     lut_build((const u16 *)(m.file + 22u), s->lut_str == 1u ? 192u : s->lut_str == 2u ? 128u : s->lut_str == 3u ? 64u : 256u,
               m.C, m.P, m.D);
 #ifdef LUT_LV
@@ -260,13 +275,18 @@ IMG_FN static void lut_item(cm_t *c, custom_disp_state *s, u32 mode, u32 slot, u
         u32 bit = 1u << mode;
         if (s->lut_names && (s->lut_named & bit)) {
             const u8 *d = (const u8 *)s->lut_names + (mode - 1u) * LUT_NAME_SLOT;
-            for (u32 i = 0; i < 16u; ++i) {
+u32 zh_len=0u,en_len=0u;
+            while (zh_len<24u && (d[2u*zh_len] || d[2u*zh_len+1u])) ++zh_len;
+            while (en_len<24u && d[48u+en_len]) ++en_len;
+            if (n+zh_len>24u) n=0u;
+            if (m+en_len>24u) m=0u;
+                        for (u32 i = 0; i < 24u; ++i) {
                 u32 ch = d[2u * i] | (u32)d[2u * i + 1u] << 8;
                 if (!ch) break;
                 hz_put(hz, &n, ch);
             }
-            for (u32 i = 0; i < 16u; ++i) {
-                u32 ch = d[32u + i];
+            for (u32 i = 0; i < 24u; ++i) {
+                u32 ch = d[48u + i];
                 if (!ch) break;
                 en_put(e, &m, ch >= 0x20u && ch < 0x7Fu ? ch : '?');
             }
@@ -278,6 +298,8 @@ IMG_FN static void lut_item(cm_t *c, custom_disp_state *s, u32 mode, u32 slot, u
             en_w(e, &m, 0x74737543u); en_w(e, &m, 0x00006D6Fu);                               /* Custom */
         }
         if (mode == s->lut_mode && s->lut_error) {   /* "!n": 1 memory 2 open 3 size 4 read 5 header 6 save */
+            if (n>22u) n=22u;
+            if (m>22u) m=22u;
             hz_put(hz, &n, '!'); hz_put(hz, &n, '0' + (s->lut_error & 7u));
             en_put(e, &m, '!'); en_put(e, &m, '0' + (s->lut_error & 7u));
         }
@@ -403,6 +425,26 @@ IMG_FN static u32 lut_preview_ok(u32 site, u32 w, u32 h, u32 pitch)
 }
 
 
+/* S105: Live Photo main plane (P3 buffer 0xB0CB0000) is Normal inner write-back. */
+IMG_FN static u32 s105_pages_ok(u32 lo, u32 hi)
+{
+    for (u32 i = lo & ~0xFFFu; i < hi; i += 0x1000u) {
+        u32 par = jpeg_translate(i, 1u);
+        if ((par & 0x7Du) != 0x50u || ((par & 2u) ? ((par ^ i) & 0xFF000000u) : ((par ^ i) & 0xFFFFF000u))) return 0u;
+    }
+    return 1u;
+}
+
+IMG_FN static void s105_cache(u32 lo, u32 hi, u32 clean_only)
+{
+    __asm__ volatile ("dsb sy" ::: "memory");
+    for (u32 a = lo & ~63u; a < hi; a += 64u) {
+        if (clean_only) __asm__ volatile ("mcr p15, 0, %0, c7, c10, 1" :: "r"(a) : "memory");
+        else __asm__ volatile ("mcr p15, 0, %0, c7, c14, 1" :: "r"(a) : "memory");
+    }
+    __asm__ volatile ("dsb sy" ::: "memory");
+}
+
 IMG_FN static void lut_site91(cm_t *c, const u32 *r, grain89_t *g89)
 {
     u32 site = r[7], ctx = r[4];
@@ -455,14 +497,19 @@ IMG_FN static void lut_site91(cm_t *c, const u32 *r, grain89_t *g89)
     u32 W = desc[10] | (u32)desc[11] << 8, H = desc[12] | (u32)desc[13] << 8;
     u32 yb = ((const volatile u32 *)desc)[5], cb = ((const volatile u32 *)desc)[6];
     e[4] = W | H << 16;
+    e[5] = yb; e[7] = cb;                           /* S99: plane addresses (time / marker overwrite them on success) */
     /* B97: a width of 4n + 2 (the 5:4 preview is 1350 wide, pitch 1408) is graded as (W + 3) / 4 words: the last two
      * pixels land in the row padding, which the pitch check below keeps inside the row. */
     u32 W4 = (W + 3u) & ~3u;
     if (desc[0] != 1u || ((yb | cb | pitch) & 3u) || (W & 1u) || cpitch != pitch || pitch < W4 || !W || !H ||
         H > 4096u) return;
     if (site == A42_S1) {
-        if (!size91(W,H) || !jpeg_main_pitch_ok(W, pitch) ||
-            (yb != 0xF4C7D000u && yb != 0xF7AD8800u && yb != 0xFA934000u) || cb >= 0xFE000000u) return;
+        e[3] = 0x41u | pitch << 16;                 /* S99: 0x41 size/pitch, 0x42 Y address, 0x43 C address */
+        if (!size91(W,H) || !jpeg_main_pitch_ok(W, pitch)) return;
+        e[3] = 0x42u | pitch << 16;
+        if (yb != 0xF4C7D000u && yb != 0xF7AD8800u && yb != 0xFA934000u && yb != 0xB0CB0000u /* S101: Live Photo still in P3 */) return;
+        e[3] = 0x43u | pitch << 16;
+        if (cb >= 0xFE000000u) return;
     } else {
         e[3] = 5u;
         if (yb < 0xCE000000u || cb >= 0xD0000000u || !lut_preview_ok(site, W, H, pitch)) return;
@@ -471,8 +518,26 @@ IMG_FN static void lut_site91(cm_t *c, const u32 *r, grain89_t *g89)
     if (yb + (H - 1u) * pitch + W4 > cb || cb + (H - 1u) * pitch + W4 > (site == A42_S1 ? 0xFE000000u : 0xD0000000u))
         return;
     e[3] = 6u;
-    if (!a42_short_mmu() || !f7_pages_ok(yb, yb + (H - 1u) * pitch + W4) || !f7_pages_ok(cb, cb + (H - 1u) * pitch + W4))
+    u32 s105 = site == A42_S1 && yb == 0xB0CB0000u && a42_short_mmu() &&
+               s105_pages_ok(yb, yb + (H - 1u) * pitch + W4) && s105_pages_ok(cb, cb + (H - 1u) * pitch + W4);
+    if (s105) {
+        s105_cache(yb, yb + (H - 1u) * pitch + W4, 0u);
+        s105_cache(cb, cb + (H - 1u) * pitch + W4, 0u);
+    } else
+    if (!a42_short_mmu() || !f7_pages_ok(yb, yb + (H - 1u) * pitch + W4) || !f7_pages_ok(cb, cb + (H - 1u) * pitch + W4)) {
+        /* S104: which check, first refused page, its PAR */
+        if (!a42_short_mmu()) { e[3] = 0x106u; return; }
+        u32 which = 2u, lo = yb, hi = yb + (H - 1u) * pitch + W4;
+        if (f7_pages_ok(lo, hi)) { which = 3u; lo = cb; hi = cb + (H - 1u) * pitch + W4; }
+        for (u32 i = lo & ~0xFFFu, k = 0u; i < hi; i += 0x1000u, ++k) {
+            u32 par = jpeg_translate(i, 1u);
+            if ((par & 0x7Du) || ((par & 2u) ? ((par ^ i) & 0xFF000000u) : ((par ^ i) & 0xFFFFF000u))) {
+                e[5] = par; e[7] = i; e[3] = 6u | which << 8 | (k & 0xFFFFFu) << 12;
+                break;
+            }
+        }
         return;
+    }
     lut_mem_t m;
 #ifdef SOFT_FOCUS
     u32 words = W4 >> 2;
@@ -558,10 +623,14 @@ IMG_FN static void lut_site91(cm_t *c, const u32 *r, grain89_t *g89)
     if (pop) pop_snap(c, 10u, H, 0u);
     if (site == A42_S3 && ((volatile u32 *)(c->dg_buf + POP_OFF))[0] == 0x31504F50u) pop_snap(c, 11u, H, 0u);
 #endif
+    if (s105) {
+        s105_cache(yb, yb + (H - 1u) * pitch + W4, 1u);
+        s105_cache(cb, cb + (H - 1u) * pitch + W4, 1u);
+    }
     __asm__ volatile ("dsb sy" ::: "memory");
     h[slot] = key;
     e[5] = *(volatile u32 *)CM_MS_CLOCK - t0;
-    e[3] = 0xD0u;
+    e[3] = s105 ? 0xD5u : 0xD0u;                    /* S105: 0xD5 = graded on cached P3 plane */
 }
 
 IMG_FN static void lut_site(cm_t *c,const u32 *r,grain89_t *g)

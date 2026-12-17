@@ -99,6 +99,11 @@ IMG_FN static void diag_save(cm_t *c)
         dg_name(c->dg_path, folder, folder == 2u ? 0u : slot);
         w[DG_SEQ_OFF / 4u] = high == 0xFFFFFFFFu ? 1u : high + 1u;
         w[120] = folder; w[121] = slot;
+        if (BTP(c) && BTP(c)->pxs_mem) {
+            pxs_t *px=(pxs_t *)BTP(c)->pxs_mem;
+            w[122]=px->card_status; w[123]=px->pf_dcf; w[124]=px->pre_dcf;
+            w[125]=px->pf_restored; w[126]=px->nm_restored;
+        }
         u32 hash = 2166136261u;
         for (u32 j = 0; j < 127u; ++j) hash = (hash ^ w[j]) * 16777619u;
         w[127] = hash;

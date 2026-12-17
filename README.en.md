@@ -18,7 +18,9 @@
 
 > [!TIP]
 > ### 📖 [Guide (PDF)](docs/manual/en/Z5-C140-Guide.pdf) · [Features (PDF)](docs/manual/en/Z5-C140-Features.pdf) · 🔧 [Technical Notes (B113 → C140) →](docs/NEW_FEATURES_B113_TO_C140.md)
-> Current release: **C140** (firmware **C125** + card module **C140**), original build tested on camera. The Save log fix is offline-tested only (camera_verified: false).
+> Current release: **C140 (2026-12-18 update)**: firmware **C125** unchanged + new card module (SHA-256 starts 5b48b7f9), tested on camera.
+> This update: the Live Photo still now gets the LUT too; Live Photo keeps single-frame release while on (it never triggers in CL/CH); the JPG is found by the camera's real file prefix (Adobe RGB names included), RAW-only shows "needs JPEG"; after a power-off with Live Photo on, the camera returns to FX at power-up; pixel shift fixes E31 on the first frame on some bodies, uses one folder per shot count and switches to FX while shooting; LUT names up to 24 characters (new converter).
+> C140 users only replace Z5APP.BIN on the card (no firmware flash).
 > Existing C140 users only need to replace Z5APP.BIN. Copy missing Z5LOG slots from new-card-only without overwriting settings or logs. Run python tools/decode_c140_diag.py DIAG01.BIN on the numbered record.
 > **Rescue (SAPP):** a broken MAIN firmware can be repaired without opening the camera; see [WonderLantern/z5-sapp-rescue](https://github.com/WonderLantern/z5-sapp-rescue).
 
@@ -32,14 +34,14 @@ Not affiliated with, authorised by, or supported by Nikon. **Flashing modified f
 
 ## Downloads
 
-From the **[C140 release page](https://github.com/WonderLantern/wonder-lantern-z5/releases/tag/c140-20261217)**:
+From the **[C140 release page](https://github.com/WonderLantern/wonder-lantern-z5/releases/tag/c140-20261218)**:
 
 | Download | Description |
 | --- | --- |
-| **[`Z5Extensions-EN.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5Extensions-EN.exe)** | **Windows standalone installer (English, no Python needed)**: select your official `Z_5_0150.bin` to generate the C125 firmware, the C140 card module, 10 starter LUTs, the LUT converter, the pixel shift merge tool, the English PDF manuals (Guide, Features), the shutter sound converter and the stock-MAIN restore file |
-| **[`Z5Extensions.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5Extensions.exe)** | Same, Chinese interface, folder names and PDF manuals |
-| **[`Z5PixelShiftMerge.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5PixelShiftMerge.exe)** | Pixel shift merge tool for Windows (also inside the installer's output) |
-| **[`Z5-LUT-100-L84.zip`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5-LUT-100-L84.zip)** | 100 in-camera LUT presets (`.L84`) with an offline `index.html` gallery |
+| **[`Z5Extensions-EN.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261218/Z5Extensions-EN.exe)** | **Windows standalone installer (English, no Python needed)**: select your official `Z_5_0150.bin` to generate the C125 firmware, the C140 card module, 10 starter LUTs, the LUT converter, the pixel shift merge tool, the English PDF manuals (Guide, Features), the shutter sound converter and the stock-MAIN restore file |
+| **[`Z5Extensions.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261218/Z5Extensions.exe)** | Same, Chinese interface, folder names and PDF manuals |
+| **[`Z5PixelShiftMerge.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261218/Z5PixelShiftMerge.exe)** | Pixel shift merge tool for Windows (also inside the installer's output) |
+| **[`Z5-LUT-100-L84.zip`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261218/Z5-LUT-100-L84.zip)** | 100 in-camera LUT presets (`.L84`) with an offline `index.html` gallery |
 
 > **⚠️ Upgrading from B113 or older: you must flash the newly generated `EG165050.BIN` (C125 firmware) once.** Replacing only `Z5APP.BIN` is not enough: Live Photo and the wide-area face focusing / focus-point record need the new firmware.
 >
@@ -98,7 +100,7 @@ ShutterSoundConverter.exe etc.  shutter sound converter (GPL-2.0)
 restore-stock-MAIN (...)\       stock MAIN for going back to stock
 ```
 
-SHA-256: `EG165050.BIN` (C125) `a425a4f3e9ae38252a1f13819cbe982898a6b9c3e5f05572210740c18606743e`; `Z5APP.BIN` (C140) `6cc2ef474cb069481fa848d614c72826868271d19cd8eac025d630e4024e5d44`; stock MAIN `1d9742a951ea8a8ebe695fa9bb1f29a3be73e16dfe4a8372d997e903bbc58e98`.
+SHA-256: `EG165050.BIN` (C125) `a425a4f3e9ae38252a1f13819cbe982898a6b9c3e5f05572210740c18606743e`; `Z5APP.BIN` (C140) `5b48b7f92a3356fc04314667c9e639d676fde744227701d024817954a80aab10`; stock MAIN `1d9742a951ea8a8ebe695fa9bb1f29a3be73e16dfe4a8372d997e903bbc58e98`.
 
 Command line (Python 3.10+): `python patch.py --source Z_5_0150.bin --output output`.
 

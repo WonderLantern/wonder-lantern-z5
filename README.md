@@ -18,8 +18,9 @@
 
 > [!TIP]
 > ### 📖 [使用说明 PDF](docs/manual/Z5-C140-使用说明.pdf) · [功能介绍 PDF](docs/manual/Z5-C140-功能介绍.pdf) · 🔧 [B113 → C140 实现说明 →](docs/NEW_FEATURES_B113_TO_C140.md)
-> 当前发布版为 **C140**（固件 **C125** + 卡上模块 **C140**），原版已上机。本次「保存测试记录」修复仅离线验证，camera_verified: false。
-> 已使用 C140 的用户只需更换卡根目录的 Z5APP.BIN。缺少 Z5LOG 时仅补齐新卡模板中缺少的日志文件，保留已有设置和记录。
+> 当前发布版为 **C140（2026-12-18 更新）**：固件 **C125** 不变 + 新卡上模块（SHA-256 以 5b48b7f9 开头），各项已上机。
+> 本次更新：实况照片主图也套 LUT；实况开着时自动保持单张（连拍下实况不触发）；按相机实际文件名前缀找 JPG（支持 Adobe RGB），只拍 RAW 时提示“需要JPEG”；开着实况关机后开机自动回到 FX 全画幅；像素位移修复部分机身第一张报 E31、每种张数只用一个文件夹、拍摄时临时切 FX；LUT 名称最多 24 字符（配新版转换器）。
+> 已使用 C140 的用户只需更换卡根目录的 Z5APP.BIN（不用重刷固件）。缺少 Z5LOG 时仅补齐新卡模板中缺少的日志文件，保留已有设置和记录。
 > **救砖（SAPP）**：MAIN 固件损坏可以不拆机救回，原理和方法见 [WonderLantern/z5-sapp-rescue](https://github.com/WonderLantern/z5-sapp-rescue)。
 
 **简体中文** · [English](README.en.md)
@@ -32,14 +33,14 @@
 
 ## 下载
 
-前往 **[C140 发布页](https://github.com/WonderLantern/wonder-lantern-z5/releases/tag/c140-20261217)** 下载：
+前往 **[C140 发布页](https://github.com/WonderLantern/wonder-lantern-z5/releases/tag/c140-20261218)** 下载：
 
 | 下载文件 | 说明 |
 | --- | --- |
-| **[`Z5Extensions.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5Extensions.exe)** | **Windows 中文自动安装器**（无需安装 Python）：选择自备的原厂 `Z_5_0150.bin`，生成 C125 固件、C140 卡上模块、10 个起步 LUT、LUT 转换器、像素位移电脑合成工具、两份 PDF 说明、快门声音转换器和原厂 MAIN 恢复文件 |
-| **[`Z5Extensions-EN.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5Extensions-EN.exe)** | Windows 英文自动安装器（英文界面，附英文 PDF 说明） |
-| **[`Z5PixelShiftMerge.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5PixelShiftMerge.exe)** | 像素位移电脑合成工具（单独下载；安装器输出里也有同一个文件） |
-| **[`Z5-LUT-100-L84.zip`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261217/Z5-LUT-100-L84.zip)** | 100 种机内 LUT 预设（`.L84`）+ 离线预览网页 `index.html` |
+| **[`Z5Extensions.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261218/Z5Extensions.exe)** | **Windows 中文自动安装器**（无需安装 Python）：选择自备的原厂 `Z_5_0150.bin`，生成 C125 固件、C140 卡上模块、10 个起步 LUT、LUT 转换器、像素位移电脑合成工具、两份 PDF 说明、快门声音转换器和原厂 MAIN 恢复文件 |
+| **[`Z5Extensions-EN.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261218/Z5Extensions-EN.exe)** | Windows 英文自动安装器（英文界面，附英文 PDF 说明） |
+| **[`Z5PixelShiftMerge.exe`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261218/Z5PixelShiftMerge.exe)** | 像素位移电脑合成工具（单独下载；安装器输出里也有同一个文件） |
+| **[`Z5-LUT-100-L84.zip`](https://github.com/WonderLantern/wonder-lantern-z5/releases/download/c140-20261218/Z5-LUT-100-L84.zip)** | 100 种机内 LUT 预设（`.L84`）+ 离线预览网页 `index.html` |
 
 > **⚠️ 从 B113 或更早版本升级，必须刷一次本次生成的 `EG165050.BIN`（C125 固件）**，只换卡上的 `Z5APP.BIN` 不行：实况照片、宽区人脸实际对焦和对焦点记录都需要新固件。
 >
@@ -114,7 +115,7 @@ Z5-C140-使用说明.pdf / 功能介绍.pdf
 
 核对 SHA-256：
 - `EG165050.BIN`（C125）：`a425a4f3e9ae38252a1f13819cbe982898a6b9c3e5f05572210740c18606743e`
-- `Z5APP.BIN`（C140）：`6cc2ef474cb069481fa848d614c72826868271d19cd8eac025d630e4024e5d44`
+- `Z5APP.BIN`（C140）：`5b48b7f92a3356fc04314667c9e639d676fde744227701d024817954a80aab10`
 - 原厂 MAIN：`1d9742a951ea8a8ebe695fa9bb1f29a3be73e16dfe4a8372d997e903bbc58e98`
 
 命令行（Python 3.10+）：`python patch.py --source Z_5_0150.bin --output output`（英文目录名：`new-card-only`、`licenses`、`Z5-LUT-Converter.html`）。

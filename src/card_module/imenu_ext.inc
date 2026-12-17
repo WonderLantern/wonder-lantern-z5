@@ -194,7 +194,9 @@ IMG_FN static void imenu_set_title(cm_t *c, u32 slot, u16 *hz, u32 n, const char
     if (s && *(volatile const u8 *)IMENU_STATE_BLK == 2u) {
         u32 tw = s->imenu_strip_tw;
         if (tw > w && tw - w <= 40u) {
-            u32 pad = tw - w, left = pad >> 1, k = 0;
+            u32 pad=tw-w;
+            if (slot==IMENU_EXT_SLOT0+IMENU_EXT_LUT && n+pad>24u) pad=24u-n;
+            u32 left=pad>>1,k=0;
             for (u32 i = 0; i < left; ++i) buf[k++] = ' ';
             for (u32 i = 0; i < n; ++i) buf[k++] = hz[i];
             for (u32 i = left; i < pad; ++i) buf[k++] = ' ';
@@ -221,13 +223,18 @@ IMG_FN static void imenu_title_text(cm_t *c, custom_disp_state *s, u32 ext)
             if (s->lut_names && (s->lut_named & bit)) {
                 const u8 *d = (const u8 *)s->lut_names + (v - 1u) * LUT_NAME_SLOT;
                 hz_put(hz, &n, ' '); en_put(e, &m, ' ');
-                for (u32 i = 0; i < 16u && n < 30u; ++i) {
+u32 zh_len=0u,en_len=0u;
+            while (zh_len<24u && (d[2u*zh_len] || d[2u*zh_len+1u])) ++zh_len;
+            while (en_len<24u && d[48u+en_len]) ++en_len;
+            if (n+zh_len>24u) n=0u;
+            if (m+en_len>24u) m=0u;
+                            for (u32 i = 0; i < 24u && n < 30u; ++i) {
                     u32 ch = d[2u * i] | (u32)d[2u * i + 1u] << 8;
                     if (!ch) break;
                     hz_put(hz, &n, ch);
                 }
-                for (u32 i = 0; i < 16u && m < 30u; ++i) {
-                    u32 ch = d[32u + i];
+                for (u32 i = 0; i < 24u && m < 30u; ++i) {
+                    u32 ch = d[48u + i];
                     if (!ch) break;
                     en_put(e, &m, ch >= 0x20u && ch < 0x7Fu ? ch : '?');
                 }
@@ -238,8 +245,15 @@ IMG_FN static void imenu_title_text(cm_t *c, custom_disp_state *s, u32 ext)
                 if (s->lut_str == 1u) pct = 0x00253537u;
                 if (s->lut_str == 2u) pct = 0x00253035u;
                 if (s->lut_str == 3u) pct = 0x00253532u;
-                hz_put(hz, &n, ' '); en_put(e, &m, ' ');
-                for (u32 w = pct; w & 255u; w >>= 8) { hz_put(hz, &n, w & 255u); en_put(e, &m, w & 255u); }
+                u32 size=s->lut_str?4u:5u;
+                if (n+size<=24u) {
+                    hz_put(hz,&n,' ');
+                    for (u32 w=pct;w&255u;w>>=8) hz_put(hz,&n,w&255u);
+                }
+                if (m+size<=24u) {
+                    en_put(e,&m,' ');
+                    for (u32 w=pct;w&255u;w>>=8) en_put(e,&m,w&255u);
+                }
             }
 #endif
         }

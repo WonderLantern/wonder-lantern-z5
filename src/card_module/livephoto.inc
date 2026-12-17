@@ -94,14 +94,14 @@
 
 typedef struct {
     u32 enabled;              /* 0 = OFF, 1 = ON */
-    u32 dur_idx;              /* 0 = 3s 16:9, 1 = 2s 16:9, 2 = 3s Orig, 3 = 2s Orig */
+    u32 dur_idx;              /* S103: 0 = 3s 16:9, 1 = 2s 16:9 (video is always 16:9) */
     u32 state;
     u32 err_code;
     u32 seen_rel_seq;
     u32 orig_area;            /* Saved 0x0402 Photo Image Area before auto-16:9 */
     u32 area_overridden;      /* 1 if we switched 0x0402 -> 4 (FX 16:9) */
-    u32 orig_review;          /* S25: Saved 0x0308 Image Review before auto-OFF */
-    u32 review_overridden;    /* S25: 1 if we switched 0x0308 -> 0 (OFF) */
+    u32 orig_drive;           /* S108: saved release mode 0x209 (was S25 orig_review, unused) */
+    u32 drive_overridden;     /* S108: 1 if we switched 0x209 -> 0 (single frame) */
     volatile u32 in_rec_ui;   /* S21-S26: 1 during pc_mode(1) to cover screen with solid opaque black */
     u32 reserved_s26;         /* Keep all original lp_t offsets stable. */
 
@@ -179,6 +179,7 @@ typedef struct {
     u32 s38_elbl_last_sig;
     u32 s38_elbl_ring[64][12];    /* ms, wr_AEC, rd_AF0, elblY, dispY, ringWrY, ringRdY, col4_0, col4_1, irq66_0, irq66_1, ph|cnt1C */
     u32 s38_p1_snap[16];          /* static RAM ptrs: C18C6994/98, C1801B90/BD0/C10/C50, C236D7B0[0..7], C23519C4, C1886AEC */
+    u32 boot_area_done;           /* S111: power-up 16:9 -> FX check done (appended; lp_t is sized by sizeof) */
 } lp_t;
 
 IMG_FN static void lp_sleep(u32 ms)
@@ -2370,6 +2371,37 @@ IMG_FN __attribute__((noinline)) static u32 s90_put(lp_t *p, u32 h, s90_ws_t *w,
     }
 }
 
+/* S112: DCIM\\<folder>\\ file name from the camera's file naming (setting 0x0500, RAM 0xC2528568).
+ * form 0: "PPP_nnnn" (sRGB), form 1: "_PPPnnnn" (Adobe RGB). Falls back to "DSC" if the prefix is not A-Z/0-9. */
+IMG_FN static void s112_path(char *p, u32 folder, u32 num, u32 form, char e0, char e1, char e2)
+{
+    volatile const char *src = (volatile const char *)0xC2528568u;
+    char px[3];
+    u32 ok = 1u;
+    for (u32 i = 0u; i < 3u; ++i) {
+        char ch = src[i];
+        px[i] = ch;
+        if (!((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9'))) ok = 0u;
+    }
+    if (!ok) { px[0] = 'D'; px[1] = 'S'; px[2] = 'C'; }
+    u32 n = lp_dcim_prefix(p, folder);
+    if (form) { p[n++] = '_'; p[n++] = px[0]; p[n++] = px[1]; p[n++] = px[2]; }
+    else { p[n++] = px[0]; p[n++] = px[1]; p[n++] = px[2]; p[n++] = '_'; }
+    lp_put_dig(p + n, num, 4u); n += 4u;
+    p[n++] = '.'; p[n++] = e0; p[n++] = e1; p[n++] = e2;
+    p[n] = 0;
+}
+
+IMG_FN static u32 s112_exists(char *path)
+{
+    u32 f[16];
+    zero_words(f, 16u);
+    FW(bind_fn, FW_BIND)(f, path);
+    if ((u32)FW(open_fn, FW_OPEN)(f, 0u, 0u) != FS_OPEN_OK) return 0u;
+    FW(close_fn, FW_CLOSE)(f);
+    return 1u;
+}
+
 IMG_FN static u32 s69_merge_jpg_stream_mp4(lp_t *p, u32 folder, u32 photo_num,
                                            const u8 *ab_buf, const s54_sample_t *samps, u32 m,
                                            u32 mdat_payload, u8 *moov_buf, u32 moov_len,
@@ -2383,17 +2415,27 @@ IMG_FN static u32 s69_merge_jpg_stream_mp4(lp_t *p, u32 folder, u32 photo_num,
     s90_ws_t ws;                                         /* S90 */
     ws.b = io + LP_IO_CHUNK; ws.n = 0u; ws.done = 0u; ws.total = 0u;
     char jpg_path[48], out_path[48];
-    lp_dsc_path(jpg_path, folder, photo_num, 'J', 'P', 'G');
 
+    /* S112: camera prefix, sRGB and Adobe RGB names, A: and B:, about 8 s */
     u32 jpg_ok = 0u;
-    for (u32 tr = 0u; tr < 160u; ++tr) {
+    for (u32 tr = 0u; tr < 640u; ++tr) {
+        s112_path(jpg_path, folder, photo_num, (tr >> 1) & 1u, 'J', 'P', 'G');
         jpg_path[0] = (tr & 1u) ? 'B' : 'A';   /* S79: RAW slot 1 + JPEG slot 2 puts the JPG on B: */
         zero_words(p->f_jpg, 16u);
         FW(bind_fn, FW_BIND)(p->f_jpg, jpg_path);
         if ((u32)FW(open_fn, FW_OPEN)(p->f_jpg, 0u, 0u) == FS_OPEN_OK) { jpg_ok = 1u; break; }
-        if (tr & 1u) lp_sleep(50u);
+        if ((tr & 3u) == 3u) lp_sleep(50u);
     }
-    if (!jpg_ok) { FW(free_fn, FW_FREE)(io_raw); return 0xE2u; }
+    if (!jpg_ok) {
+        u32 raw_only = 0u;
+        for (u32 k = 0u; k < 4u && !raw_only; ++k) {
+            s112_path(jpg_path, folder, photo_num, k >> 1, 'N', 'E', 'F');
+            jpg_path[0] = (k & 1u) ? 'B' : 'A';
+            raw_only = s112_exists(jpg_path);
+        }
+        FW(free_fn, FW_FREE)(io_raw);
+        return raw_only ? 0xEAu : 0xE2u;               /* S112: 0xEA = NEF without JPG (RAW only) */
+    }
 
     p->last_sw_ms = *(const volatile u32 *)CM_MS_CLOCK;  /* S90: JPEG open */
     u32 jsz = 0u;
@@ -4314,6 +4356,21 @@ IMG_FN static void lp_watch(cm_t *c)
     if (!p) return;
     lp_s54_worker_start(bt, p);
     lp_s38d_p3_tick(p);
+    /* S111: a power-off with Live Photo on leaves 16:9; Live Photo always starts off, so restore FX once */
+    if (!p->boot_area_done && *(volatile u32 *)CM_MS_CLOCK >= 5000u) {
+        p->boot_area_done = 1u;
+        if (!p->enabled && (((u32 (*)(u32))(LP_FN_PCM_PROP | 1u))(0x0402u) & 0xFFu) == 4u &&
+            ((u32 (*)(u32, u32))(LP_FN_SET_VALID | 1u))(0x0402u, 0u) == 0x2001u)
+            ((u32 (*)(u32, u32))(LP_FN_SET_ONE | 1u))(0x0402u, 0u);
+    }
+    /* S113: Live Photo only triggers in single frame: keep 0x209 at 0 while it is on */
+    if (p->enabled) {
+        u32 drv = ((u32 (*)(u32))(LP_FN_PCM_PROP | 1u))(0x0209u) & 0xFFu;
+        if (drv != 0u && ((u32 (*)(u32, u32))(LP_FN_SET_VALID | 1u))(0x0209u, 0u) == 0x2001u) {
+            if (!p->drive_overridden) { p->orig_drive = drv; p->drive_overridden = 1u; }
+            ((u32 (*)(u32, u32))(LP_FN_SET_ONE | 1u))(0x0209u, 0u);
+        }
+    }
     p->state = p->enabled ? LP_ST_IDLE : LP_ST_OFF;
 }
 
@@ -4392,14 +4449,23 @@ IMG_FN static void lp_sub_labels(cm_t *c)
         b[n++] = 'L'; b[n++] = 'e'; b[n++] = 'n'; b[n++] = ':'; b[n++] = ' ';
         b[n++] = ((dur & 1u) == 0u) ? '3' : '2'; b[n++] = 's'; b[n++] = ' ';
     }
-    if (dur < 2u) { b[n++] = '1'; b[n++] = '6'; b[n++] = ':'; b[n++] = '9'; }
-    else          { b[n++] = '3'; b[n++] = ':'; b[n++] = '2'; }
+    b[n++] = '1'; b[n++] = '6'; b[n++] = ':'; b[n++] = '9';   /* S103: 3:2 choices removed */
     lp_set_slot(b, n, LP_SLOT_ROW0 + 1u);
 
     n = 0u;
     if (hans) { b[n++] = 0x72B6u; b[n++] = 0x6001u; b[n++] = 0xFF1Au; }
     else      { b[n++] = 'S'; b[n++] = 't'; b[n++] = 'a'; b[n++] = 't'; b[n++] = ':'; b[n++] = ' '; }
-    if (p && p->err_code) {
+    if (p && p->err_code == 0x3Au) {                /* S106: pixel shift still writing / restoring */
+        if (hans) { b[n++] = 0x50CFu; b[n++] = 0x7D20u; b[n++] = 0x4F4Du; b[n++] = 0x79FBu; b[n++] = 0x5199u;
+                    b[n++] = 0x5361u; b[n++] = 0x4E2Du; b[n++] = 0xFF0Cu; b[n++] = 0x7A0Du; b[n++] = 0x5019u; }
+        else { b[n++] = 'p'; b[n++] = 'i'; b[n++] = 'x'; b[n++] = 'e'; b[n++] = 'l'; b[n++] = ' '; b[n++] = 's';
+               b[n++] = 'h'; b[n++] = 'i'; b[n++] = 'f'; b[n++] = 't'; b[n++] = ' '; b[n++] = 'b'; b[n++] = 'u';
+               b[n++] = 's'; b[n++] = 'y'; }
+    } else if (p && p->err_code == 0xEAu) {         /* S112: RAW only - Live Photo needs a JPG */
+        if (hans) { b[n++] = 0x9700u; b[n++] = 0x8981u; b[n++] = 'J'; b[n++] = 'P'; b[n++] = 'E'; b[n++] = 'G'; }
+        else { b[n++] = 'n'; b[n++] = 'e'; b[n++] = 'e'; b[n++] = 'd'; b[n++] = 's'; b[n++] = ' ';
+               b[n++] = 'J'; b[n++] = 'P'; b[n++] = 'E'; b[n++] = 'G'; }
+    } else if (p && p->err_code) {
         b[n++] = 'E'; lp_put_hex2(b, &n, p->err_code);
     } else if (!on) {
         if (hans) { b[n++] = 0x5173u; b[n++] = 0x95EDu; } else { b[n++] = 'O'; b[n++] = 'F'; b[n++] = 'F'; }
@@ -4437,7 +4503,7 @@ IMG_FN static u32 lp_entry_ok(u32 a0, u32 a1, u32 a2, u32 a3)
 /* Apply or restore native FX 16:9 Photo Image Area (0x0402 = 4) and auto-OFF Image Review (0x1B41 = 0) */
 IMG_FN static void lp_sync_aspect(lp_t *p)
 {
-    u32 want_169 = (p->enabled && p->dur_idx < 2u) ? 1u : 0u;
+    u32 want_169 = p->enabled ? 1u : 0u;              /* S103: always 16:9 while Live Photo is on */
     if (want_169) {
         if (!p->area_overridden) {
             u32 cur = ((u32 (*)(u32))(LP_FN_PCM_PROP | 1u))(0x0402u) & 0xFFu;
@@ -4452,6 +4518,23 @@ IMG_FN static void lp_sync_aspect(lp_t *p)
             ((u32 (*)(u32, u32))(LP_FN_SET_ONE | 1u))(0x0402u, p->orig_area);
         }
         p->area_overridden = 0u;
+    }
+
+    /* S108: Live Photo only triggers in single frame (CL / CH never start it): switch while on, restore after */
+    if (p->enabled) {
+        if (!p->drive_overridden) {
+            u32 cur = ((u32 (*)(u32))(LP_FN_PCM_PROP | 1u))(0x0209u) & 0xFFu;
+            p->orig_drive = cur;
+            if (cur != 0u && ((u32 (*)(u32, u32))(LP_FN_SET_VALID | 1u))(0x0209u, 0u) == 0x2001u) {
+                ((u32 (*)(u32, u32))(LP_FN_SET_ONE | 1u))(0x0209u, 0u);
+                p->drive_overridden = 1u;
+            }
+        }
+    } else if (p->drive_overridden) {
+        if ((((u32 (*)(u32))(LP_FN_PCM_PROP | 1u))(0x0209u) & 0xFFu) == 0u &&
+            ((u32 (*)(u32, u32))(LP_FN_SET_VALID | 1u))(0x0209u, p->orig_drive) == 0x2001u)
+            ((u32 (*)(u32, u32))(LP_FN_SET_ONE | 1u))(0x0209u, p->orig_drive);
+        p->drive_overridden = 0u;
     }
 
     /* S26: One-time safe restore of S24's accidental 0x102E=4 write back to factory default 15 */
@@ -4492,7 +4575,7 @@ IMG_FN static u32 lp_dur_step(u32 a0, u32 a1, u32 a2, u32 a3)
     if (!c || !BTP(c)) return 0u;
     lp_t *p = lp_ensure(BTP(c));
     if (!p) return 0u;
-    p->dur_idx = (p->dur_idx + 1u) & 3u;
+    p->dur_idx = (p->dur_idx + 1u) & 1u;              /* S103: 3 s <-> 2 s only */
     lp_sync_aspect(p);
     lp_show(c);
     return 0u;
