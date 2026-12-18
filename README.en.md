@@ -1,3 +1,5 @@
+<h2 align="center">🌐 <a href="README.md">简体中文</a> &nbsp;｜&nbsp; <b>English</b></h2>
+
 # Z5 Extensions
 
 > [!CAUTION]
@@ -20,11 +22,8 @@
 > ### 📖 [Guide (PDF)](docs/manual/en/Z5-C140-Guide.pdf) · [Features (PDF)](docs/manual/en/Z5-C140-Features.pdf) · 🔧 [Technical Notes (B113 → C140) →](docs/NEW_FEATURES_B113_TO_C140.md)
 > Current release: **C140 (2026-12-18 update)**: firmware **C125** unchanged + new card module (SHA-256 starts 5b48b7f9), tested on camera.
 > This update: the Live Photo still now gets the LUT too; Live Photo keeps single-frame release while on (it never triggers in CL/CH); the JPG is found by the camera's real file prefix (Adobe RGB names included), RAW-only shows "needs JPEG"; after a power-off with Live Photo on, the camera returns to FX at power-up; pixel shift fixes E31 on the first frame on some bodies, uses one folder per shot count and switches to FX while shooting; LUT names up to 24 characters (new converter).
-> C140 users only replace Z5APP.BIN on the card (no firmware flash).
 > Existing C140 users only need to replace Z5APP.BIN. Copy missing Z5LOG slots from new-card-only without overwriting settings or logs. Run python tools/decode_c140_diag.py DIAG01.BIN on the numbered record.
 > **Rescue (SAPP):** a broken MAIN firmware can be repaired without opening the camera; see [WonderLantern/z5-sapp-rescue](https://github.com/WonderLantern/z5-sapp-rescue).
-
-[简体中文](README.md) · **English**
 
 Feature extensions for the Nikon Z 5 (firmware C 1.50). **This repository contains no Nikon firmware and no Nikon stock font bytes.** You supply the official `Z_5_0150.bin` update file, and the standalone Windows tool or `patch.py` verifies it and builds the update locally on your computer.
 

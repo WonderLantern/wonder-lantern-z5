@@ -1,3 +1,5 @@
+<h2 align="center">🌐 <b>简体中文</b> &nbsp;｜&nbsp; <a href="README.en.md">English</a></h2>
+
 # Z5 Extensions
 
 > [!CAUTION]
@@ -22,8 +24,6 @@
 > 本次更新：实况照片主图也套 LUT；实况开着时自动保持单张（连拍下实况不触发）；按相机实际文件名前缀找 JPG（支持 Adobe RGB），只拍 RAW 时提示“需要JPEG”；开着实况关机后开机自动回到 FX 全画幅；像素位移修复部分机身第一张报 E31、每种张数只用一个文件夹、拍摄时临时切 FX；LUT 名称最多 24 字符（配新版转换器）。
 > 已使用 C140 的用户只需更换卡根目录的 Z5APP.BIN（不用重刷固件）。缺少 Z5LOG 时仅补齐新卡模板中缺少的日志文件，保留已有设置和记录。
 > **救砖（SAPP）**：MAIN 固件损坏可以不拆机救回，原理和方法见 [WonderLantern/z5-sapp-rescue](https://github.com/WonderLantern/z5-sapp-rescue)。
-
-**简体中文** · [English](README.en.md)
 
 尼康 Z 5（固件 C 1.50）的功能扩展。**本仓库不含任何尼康固件或原厂字库字节**：你需要自备官方更新文件，由自动安装器或 `patch.py` 在本机校验并生成刷机文件。
 
