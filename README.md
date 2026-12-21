@@ -2,6 +2,9 @@
 
 # Z5 Extensions
 
+<h2 align="center">📘 <a href="docs/manual/Z5-C140-图文安装教程.pdf">图文安装教程（PDF）</a></h2>
+<p align="center">第一次安装请先看这份：从下载到开机的 9 个步骤，附安装包里每个文件的说明</p>
+
 > [!CAUTION]
 > ## ⚠️ 刷回原厂必读（2026-12-17 更新）
 >
