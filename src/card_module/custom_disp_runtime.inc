@@ -1,3 +1,36 @@
+/* No pointers on disk. Focal lengths and f numbers in tenths. */
+typedef struct { u32 q,lo,hi,dirs; } j13_bin;
+typedef struct { u32 focal,n; j13_bin bins[128]; } j13_map;
+typedef struct { u32 zoom,lo,hi,wide,tele; } j13_meta;
+typedef struct {
+    u32 magic,slot,seq;
+    j13_meta meta;
+    j13_map map[4];
+    u32 sum;
+} j13_file;
+typedef struct {
+    volatile u32 live,lock;
+    u32 lastq,dir,overflow;
+    j13_map scan;
+    u32 page[5],view,index,field,value,channel,op,error,loaded;
+    j13_meta list[10],draft;
+    j13_file saved,tmp;
+    char path[32];
+    u16 text[4][56][25];
+    u32 scanned;
+    char name[10][28];
+    u16 hant[56][25];
+} j13_state;
+
+#include "j18_zoom.h"
+/* J16 published tables. The menu is the only writer; LCD and EVF only read.
+ * ver is odd while a write is in progress. set index = profile * 4 + map slot. */
+typedef struct { int x; u32 q; } j16_edge;              /* q | code step << 16 */
+typedef struct { u32 hash,focal,n,neg; j16_edge e[64]; } j16_set;
+typedef struct { volatile u32 ver; u32 hash[10],mask; j16_set set[40]; j18_zoom zoom[10]; } j16_table;
+_Static_assert(__builtin_offsetof(j16_table,zoom)==5292*4,"J18 layout");
+_Static_assert(sizeof(j16_set)==528 && __builtin_offsetof(j16_table,set)==48,"J16 layout");
+
 /* Page menus and native visibility, owned by the retained cm image. */
 typedef struct {
     u16 hz[12][16]; char en[12][24];
@@ -64,9 +97,18 @@ typedef struct {
     char b51_en[17][24], b51_stamp_path[24];
 #endif
 #endif
+    u32 j3_on, j3_error;
+    char j3_path[24];
+    u16 j3_text[5][2][28];
+    j13_state *j13;
+    j16_table *j16;
 } custom_disp_state;
+_Static_assert(__builtin_offsetof(custom_disp_state,j16)-__builtin_offsetof(custom_disp_state,j3_on)==596,"table link");
+_Static_assert(__builtin_offsetof(custom_disp_state,j13)-__builtin_offsetof(custom_disp_state,j3_on)==592,"profile link");
 
 IMG_FN static void custom_route_sync(cm_t *c);
+IMG_FN static void og33_disp_title(void);
+#include "og33_disp.inc"
 IMG_FN static u32 custom_output(void)
 { return *(volatile u32 *)0xC181AD60u == 4u; }
 IMG_FN static u32 custom_logical_page(cm_t *c)
@@ -159,7 +201,7 @@ IMG_FN static void custom_apply(cm_t *c)
     }
     if (s->route_save && !c->cfg_state) {
         s->route_save = 0u;
-        save_cfg(c);
+        og33_save(c, og33_live());
     }
 }
 
@@ -170,9 +212,9 @@ IMG_FN static void custom_label(cm_t *c)
     custom_disp_state *s = (custom_disp_state *)c->custom_state;
     if (!s) return;
     if (c->hans) {
-        FW(set_fn, UTF16_SET)(s->hz[0], 253u, HANS_STYLE);
+        d7_menu_set(s->hz[0], 253u, HANS_STYLE);
         *(volatile u8 *)RUNTIME_STYLE = HANS_FONT;
-    } else FW(set_fn, ASCII_SET)(s->en[0], 253u, 0u);
+    } else d2_ascii_set(s->en[0], 253u, 0u);
 }
 
 IMG_FN static void custom_choice_label(cm_t *c, custom_disp_state *s, u32 row,
@@ -186,14 +228,14 @@ IMG_FN static void custom_choice_label(cm_t *c, custom_disp_state *s, u32 row,
         if (choice) for (u32 i = 0u; i < 7u && s->hz[choice][i]; i++) text[n++] = s->hz[choice][i];
         else text[n++] = on ? c->hz_on[0] : c->hz_off[0];
         text[n] = 0u;
-        FW(set_fn, UTF16_SET)(text, CUSTOM_MENU_FIRST_SLOT + row, HANS_STYLE);
+        d7_menu_set(text, CUSTOM_MENU_FIRST_SLOT + row, HANS_STYLE);
         *(volatile u8 *)RUNTIME_STYLE = HANS_FONT;
     } else {
         char text[32]; const char *value = choice ? s->en[choice] : (on ? c->en_on : c->en_off);
         while (n < 22u && s->en[label][n]) { text[n] = s->en[label][n]; n++; }
         text[n++] = ':'; text[n++] = ' ';
         for (u32 i = 0u; i < 7u && value[i]; i++) text[n++] = value[i];
-        text[n] = 0; FW(set_fn, ASCII_SET)(text, CUSTOM_MENU_FIRST_SLOT + row, 0u);
+        text[n] = 0; d2_ascii_set(text, CUSTOM_MENU_FIRST_SLOT + row, 0u);
     }
 }
 
@@ -205,14 +247,16 @@ IMG_FN static u32 custom_entry_ok(u32 a0,u32 a1,u32 a2,u32 a3)
     if (!c || !c->custom_hdr || !c->custom_state) return 0u;
     custom_disp_state *s = (custom_disp_state *)c->custom_state;
     sub_title(c, s->hz[0], s->en[0]);
-    custom_choice_label(c, s, 0u, 1u, 0u, !!(c->custom_control & CUSTOM_CONTROL_ON));
+    custom_choice_label(c, s, 0u, 1u, 0u, !!(og33_set(c, og33_edit())[1] & CUSTOM_CONTROL_ON));
     for (u32 page = 0u; page < CUSTOM_PAGE_COUNT; page++) {
         if (c->hans) {
-            FW(set_fn, UTF16_SET)(s->hz[8u + page], CUSTOM_MENU_FIRST_SLOT + page + 1u, HANS_STYLE);
+            d7_menu_set(s->hz[8u + page], CUSTOM_MENU_FIRST_SLOT + page + 1u, HANS_STYLE);
             *(volatile u8 *)RUNTIME_STYLE = HANS_FONT;
-        } else FW(set_fn, ASCII_SET)(s->en[8u + page], CUSTOM_MENU_FIRST_SLOT + page + 1u, 0u);
+        } else d2_ascii_set(s->en[8u + page], CUSTOM_MENU_FIRST_SLOT + page + 1u, 0u);
     }
     c->title_slot = SLOT_TITLE_V;
+    d8_page(c,c->custom_hdr);
+    og33_disp_title();                         /* D33: the movie set has a title of its own; after d8_page, which sets the kind for the language */
     ((volatile u32 *)PAGE0)[10] = c->custom_hdr;
     FW(page_fn, OPEN_PAGE)(2u, OWN_INDEX);
     return 0u;
@@ -226,13 +270,14 @@ IMG_FN static u32 custom_options_ok(u32 a0,u32 a1,u32 a2,u32 a3)
     custom_disp_state *s = (custom_disp_state *)c->custom_state;
     if (!s->page_hdr || s->editing >= CUSTOM_PAGE_COUNT) return 0u;
     sub_title(c, s->hz[8u + s->editing], s->en[8u + s->editing]);
-    u32 flags = CUSTOM_PAGE_FLAGS(c->custom_flags, s->editing);
+    u32 flags = CUSTOM_PAGE_FLAGS(og33_set(c, og33_edit())[0], s->editing);
     for (u32 row = 0u; row < 3u; row++) {
         u32 on = !!(flags & (1u << (row + 1u)));
         u32 choice = row == 0u ? ((flags & 16u) ? 6u : (on ? 7u : 5u)) : 0u;
         custom_choice_label(c, s, row, row + 2u, choice, on);
     }
     c->title_slot = SLOT_TITLE_V;
+    d8_page(c,s->page_hdr);
     ((volatile u32 *)PAGE0)[10] = s->page_hdr;
     FW(page_fn, OPEN_PAGE)(2u, OWN_INDEX);
     return 0u;
@@ -256,14 +301,14 @@ IMG_FN static u32 custom_toggle(u32 bit)
     if (!c || !c->custom_state || !cfg_ready(c)) return 0u;
     custom_disp_state *s = (custom_disp_state *)c->custom_state;
     if (s->editing >= CUSTOM_PAGE_COUNT) return 0u;
-    c->custom_flags ^= bit << (s->editing * 5u);
-    s->pending = 1u; custom_apply(c); save_cfg(c);
+    og33_set(c, og33_edit())[0] ^= bit << (s->editing * 5u);
+    s->pending = 1u; custom_apply(c); og33_save(c, og33_edit());
     return custom_options_ok(0,0,0,0);
 }
 IMG_FN static u32 custom_enable_ok(u32 a,u32 b,u32 d,u32 e) { (void)a;(void)b;(void)d;(void)e;cm_t *c = cm_get();
     if (c && cfg_ready(c)) {
-        c->custom_control ^= CUSTOM_CONTROL_ON;
-        custom_apply(c); save_cfg(c);
+        og33_set(c, og33_edit())[1] ^= CUSTOM_CONTROL_ON;
+        custom_apply(c); og33_save(c, og33_edit());
     }
     return custom_entry_ok(0,0,0,0); }
 IMG_FN static u32 custom_level_ok(u32 a,u32 b,u32 d,u32 e)
@@ -276,11 +321,12 @@ IMG_FN static u32 custom_level_ok(u32 a,u32 b,u32 d,u32 e)
     sub_title(c, s->hz[2], s->en[2]);
     for (u32 row = 0u; row < 3u; row++) {
         if (c->hans) {
-            FW(set_fn, UTF16_SET)(s->hz[5u + row], CUSTOM_MENU_FIRST_SLOT + row, HANS_STYLE);
+            d7_menu_set(s->hz[5u + row], CUSTOM_MENU_FIRST_SLOT + row, HANS_STYLE);
             *(volatile u8 *)RUNTIME_STYLE = HANS_FONT;
-        } else FW(set_fn, ASCII_SET)(s->en[5u + row], CUSTOM_MENU_FIRST_SLOT + row, 0u);
+        } else d2_ascii_set(s->en[5u + row], CUSTOM_MENU_FIRST_SLOT + row, 0u);
     }
     c->title_slot = SLOT_TITLE_V;
+    d8_page(c,s->level_hdr);
     ((volatile u32 *)PAGE0)[10] = s->level_hdr;
     FW(page_fn, OPEN_PAGE)(2u, OWN_INDEX);
     return 0u;
@@ -292,8 +338,9 @@ IMG_FN static u32 custom_level_choose(u32 mode)
     custom_disp_state *s = (custom_disp_state *)c->custom_state;
     if (s->editing >= CUSTOM_PAGE_COUNT) return 0u;
     u32 shift = s->editing * 5u;
-    c->custom_flags = (c->custom_flags & ~(18u << shift)) | (mode << shift);
-    s->pending = 1u; custom_apply(c); save_cfg(c);
+    u32 *set = og33_set(c, og33_edit());
+    set[0] = (set[0] & ~(18u << shift)) | (mode << shift);
+    s->pending = 1u; custom_apply(c); og33_save(c, og33_edit());
     return custom_options_ok(0,0,0,0);
 }
 IMG_FN static u32 custom_level_off(u32 a,u32 b,u32 d,u32 e) { (void)a;(void)b;(void)d;(void)e;return custom_level_choose(0u); }

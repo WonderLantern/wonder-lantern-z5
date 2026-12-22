@@ -6,7 +6,7 @@ This is an independent, experimental project. It is not affiliated with, authori
 
 ## No firmware
 
-This repository does not contain Nikon firmware, in original or modified form, decryption keys, extracted modules, or memory dumps. `patch_data/patches.json` holds addresses, short original-byte fragments used to verify the input, and this project's own code. You must obtain the stock firmware from Nikon yourself and comply with Nikon's terms. Do not redistribute the generated `EG165050.BIN`.
+This repository does not contain Nikon firmware, in original or modified form, decryption keys, extracted modules, or memory dumps. `patch_data/patches.json` holds addresses, short original-byte fragments used to verify the input, and this project's own code. For the 71 characters added to the Traditional Chinese font it holds only their places and sizes; `patch.py` copies them from the user's own firmware. You must obtain the stock firmware from Nikon yourself and comply with Nikon's terms. Do not redistribute the generated `EG165050.BIN`.
 
 Running `patch.py` downloads z5mod's decoder files, including its XOR mask, into `third_party/`. They are not part of this repository and are covered by z5mod's own LICENSE and NOTICE.
 
@@ -14,11 +14,12 @@ Running `patch.py` downloads z5mod's decoder files, including its XOR mask, into
 
 - **z5mod** (https://github.com/youyli03/z5mod, MIT, z5mod contributors): the module loader, the SDK linked into `card/Z5APP.BIN`, and the firmware decoder used at build time. `src/card_module/z5mod-sdk.patch` holds this project's changes to its SDK.
 - **wonder-lantern-z30** (https://github.com/WonderLantern/wonder-lantern-z30): the approach for histogram on the level page, for the grid parameters, and for photo zebra was studied from this project. Its code is not copied here; the Z 5 hooks were written and located separately.
+- **wonder-lantern-z30** (MIT, Copyright (c) 2026 Wonder Lantern Z30 contributors) and **z7ii-extensions** (https://github.com/JKWTCN/z7ii-extensions, MIT, Copyright (c) 2026 JKWTCN): the direction mark for clips shot upright (track header matrix) was ported from these projects, and replacing the recorder's in-memory limit follows the approach of the second one. The MIT terms printed at the end of this file apply to them as well.
 - **WonderLantern-z6** (https://github.com/WonderLantern/WonderLantern-z6): feature design for custom shutter sounds and framing guides was studied. No code from it is used.
 - **z7-qemu** (https://github.com/WonderLantern/z7-qemu, by R3tr0ooo and contributors), **z6-qemu** (https://github.com/WonderLantern/z6-qemu) and **z7ii-qemu** (https://github.com/nightglasses/z7ii-qemu): the separate z5-qemu emulator used during development derives from the first two and consulted the third. None of their code is in this repository.
 
 - **Noto Sans** (The Noto Project Authors, SIL OFL 1.1, same license text as licenses/OFL-Noto-CJK.txt): the digits and % of the battery percent (B19), rendered offline at 1 px into src/card_module/bat_font.inc.
-- **Noto Sans CJK SC** (Adobe / Google, SIL OFL 1.1, see licenses/OFL-Noto-CJK.txt): five glyphs the card module adds to the Simplified Chinese font at run time. The font-extension layout follows wonder-lantern-z30 `extend_font` (MIT).
+- **Noto Sans CJK SC** (Adobe / Google, SIL OFL 1.1, see licenses/OFL-Noto-CJK.txt): the glyphs in `patch_data/hans_glyphs.json.gz` and 22 katakana in `patch_data/katakana_glyphs.json.gz`, converted to the camera's font format; the frame-size pictures in `src/card_module/og15_png.inc` (Noto Sans SC); and five glyphs the card module adds to the Simplified Chinese font at run time. The font-extension layout follows wonder-lantern-z30 `extend_font` (MIT).
 
 ## Test sounds
 

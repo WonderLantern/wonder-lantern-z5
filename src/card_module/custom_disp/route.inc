@@ -11,10 +11,10 @@ typedef void (*custom_set3)(u32, u32, u32);
 IMG_FN static u32 custom_photo(void)
 {
     return *(volatile u8 *)0xC18119A0u == 3u &&
-        FW(read_fn, 0x10456098u)(0x168Cu) == 0u;
+        (FW(read_fn, 0x10456098u)(0x168Cu) != 0u) == og33_live();      /* D33: the lever and the live set agree */
 }
 
-IMG_FN static void custom_route_sync(cm_t *c)
+IMG_FN static void custom_route_one(cm_t *c)
 {
     custom_disp_state *s = (custom_disp_state *)c->custom_state;
     if (!s) return;
@@ -26,10 +26,10 @@ IMG_FN static void custom_route_sync(cm_t *c)
     if (!want) c->custom_control &= ~CUSTOM_CONTROL_ACTIVE;
     u32 output = custom_output();
     for (u32 o = 0u; o < 2u; o++) {
-        u32 bit = 1u << o, key = 0x3B15u + o;
+        u32 bit = 1u << o, key = (og33_live() ? 0x3B17u : 0x3B15u) + o;      /* movies keep their page in 0x3B17, 0x3B18 */
         u32 logical = CUSTOM_LOGICAL(c->custom_control, o);
         /* Native photo EVF skips the LCD-only display-off state. */
-        if (o && logical == 4u && want) {
+        if ((o || og33_live()) && logical == 4u && want) {
             logical = 0u;
             c->custom_control = CUSTOM_SET_LOGICAL(c->custom_control, o, logical);
         }
@@ -38,7 +38,7 @@ IMG_FN static void custom_route_sync(cm_t *c)
             /* A native wake/non-DISP action can leave display-off. Accept
              * that native page change instead of forcing the display off
              * again; persist this event just like an accepted DISP press. */
-            logical = o && actual == 4u ? 0u : actual;
+            logical = (o || og33_live()) && actual == 4u ? 0u : actual;
             c->custom_control = CUSTOM_SET_LOGICAL(c->custom_control, o, logical);
             s->route_save = 1u;
         }
@@ -79,6 +79,16 @@ IMG_FN static void custom_route_sync(cm_t *c)
         s->route_pending = 0u;
     }
     __sync_synchronize();
+}
+
+/* D33: the lever has moved: the old mode gets its own page back, then the other set goes live */
+IMG_FN static void custom_route_sync(cm_t *c)
+{
+    if (*(volatile u8 *)0xC18119A0u == 3u) {
+        u32 video = FW(read_fn, 0x10456098u)(0x168Cu) != 0u;
+        if (video != og33_live()) { custom_route_one(c); og33_swap(c, video); }
+    }
+    custom_route_one(c);
 }
 
 /* A DISP action uses the same native prefix/suffix as 0x10304108.
@@ -122,7 +132,7 @@ IMG_FN static u32 custom_key_dispatch(u32 action)
     }
     if (changed) {
         u32 next = page >= 4u ? 0u : page + 1u;
-        if (output && next == 4u) next = 0u;
+        if ((output || og33_live()) && next == 4u) next = 0u;
         c->custom_control = CUSTOM_SET_LOGICAL(c->custom_control, output, next);
         u32 base = next == 4u ? 4u : 0u;
         if (selected != base) FW(read_fn, 0x10341A92u)(base);
@@ -144,6 +154,6 @@ IMG_FN static u32 custom_key_dispatch(u32 action)
     if ((result >> 8u) == 1u) value = FW(read_fn, 0x1030D744u)(0u);
     /* Immediate, verified write after the GUI work, only on an accepted
      * page change; no periodic per-frame saves and no shutdown hook. */
-    if (changed) save_cfg(c);
+    if (changed) og33_save(c, og33_live());
     return value;
 }

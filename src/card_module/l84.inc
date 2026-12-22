@@ -10,30 +10,56 @@ typedef struct {
     u32 scratch[9][3008];
     grain89_t worker89; u32 y89;
     u32 nu, cap, raw;   /* C113: non-uniform table, buffer size, allocation */
+    /* D9: per-slot 2240 B live-view fit cache + deferred background full-table commit */
+    u32 fit_cached_mask;
+    u32 fit_cache[LUT_SLOTS][560];
+    volatile u32 defer_pending, defer_seq, defer_ms, defer_mode, defer_str;
 } l64_job;
 
 #include "nu113.inc"
 #include "tile125.inc"
 
-IMG_FN static void l84_prepare(custom_disp_state *s,u32 *file,u32 length)
+IMG_FN static u32 l84_check_marker(u32 length, const u32 marker[4], u32 *bytes_out, u32 *nu_out)
 {
-    if (!s->lut_names) return;
+    if (length==0x410000u && marker[0]==0x4134385au && marker[1]==1u) { *bytes_out=0x400000u; *nu_out=0u; return 1u; }
+    if (marker[0]==NU_MAGIC && marker[1]==1u && marker[2] && marker[2]<=NU_MAXROWS && !(marker[2]&63u) &&
+        !marker[3] && length==0x10000u+NU_DIR*4u+marker[2]*1024u) { *bytes_out=NU_DIR*4u+marker[2]*1024u; *nu_out=1u; return 1u; }
+    if (marker[0]==NU_MAGIC && marker[1]==2u && marker[2] && marker[2]<=NU_MAXROWS && !(marker[2]&1023u) &&
+        !marker[3] && length==0x10000u+NU_DIR*4u+marker[2]*1088u) { *bytes_out=NU_DIR*4u+marker[2]*1088u; *nu_out=2u; return 1u; }
+    return 0u;
+}
+
+/* D9: cache the 2240 B live-view fits block for slot `mode` from an already-open L84/Z8NU file. */
+IMG_FN static void l84_cache_fits(custom_disp_state *s, u32 *file, u32 mode, u32 length)
+{
+    if (!s || !s->lut_names || !mode || mode > LUT_SLOTS || length < 0x410000u) return;
+    l64_job *j = L64_JOB(s);
+    u32 bit = 1u << mode;
+    if (j->fit_cached_mask & bit) return;
+    u32 marker[4], bytes = 0u, nu = 0u;
+    if (FW(readat_fn, FW_READAT)(file, (u8 *)marker, 65520u, 16u) != 1) return;
+    if (!l84_check_marker(length, marker, &bytes, &nu)) return;
+    u8 *dst = (u8 *)j->fit_cache[mode - 1u];
+    for (u32 i = 0u; i < 4u; ++i)
+        if (FW(readat_fn, FW_READAT)(file, dst + i * 560u, 40960u + i * 560u, 560u) != 1) return;
+    __asm__ volatile ("dsb sy" ::: "memory");
+    j->fit_cached_mask |= bit;
+}
+
+IMG_FN static void l84_prepare_for(custom_disp_state *s, u32 *file, u32 length, u32 want_mode)
+{
+    if (!s->lut_names || !want_mode || want_mode > LUT_SLOTS) return;
     l64_job *j=L64_JOB(s);
     if (__atomic_exchange_n(&j->owner,1u,__ATOMIC_ACQUIRE)) return;
     u32 now=*(volatile u32 *)CM_MS_CLOCK, marker[4];
     if (L84_BUSY(j)) goto out;
     if (length<0x410000u) { j->mode=0u; goto out; }
-    if (j->mode==s->lut_mode) goto out;
+    if (j->mode==want_mode) goto out;
     j->mode=0u;
     if (FW(readat_fn,FW_READAT)(file,(u8 *)marker,65520u,16u)!=1) goto out;
     /* C113: 'Z84A' 4 MiB uniform, or 'Z8NU' directory + rows (rows a multiple of 64, exact length). */
     u32 bytes, nu;
-    if (length==0x410000u && marker[0]==0x4134385au && marker[1]==1u) { bytes=0x400000u; nu=0u; }
-    else if (marker[0]==NU_MAGIC && marker[1]==1u && marker[2] && marker[2]<=NU_MAXROWS && !(marker[2]&63u) &&
-             !marker[3] && length==0x10000u+NU_DIR*4u+marker[2]*1024u) { bytes=NU_DIR*4u+marker[2]*1024u; nu=1u; }
-    else if (marker[0]==NU_MAGIC && marker[1]==2u && marker[2] && marker[2]<=NU_MAXROWS && !(marker[2]&1023u) &&
-             !marker[3] && length==0x10000u+NU_DIR*4u+marker[2]*1088u) { bytes=NU_DIR*4u+marker[2]*1088u; nu=2u; }
-    else goto out;
+    if (!l84_check_marker(length, marker, &bytes, &nu)) goto out;
     if (j->cap<bytes) {
         if (j->raw) { FW(free_fn,FW_FREE)((void *)j->raw); j->raw=0u; j->cap=0u; }
         j->table=0;
@@ -43,6 +69,12 @@ IMG_FN static void l84_prepare(custom_disp_state *s,u32 *file,u32 length)
     }
     for (u32 i=0;i<4u;i++)
         if (FW(readat_fn,FW_READAT)(file,(u8 *)j->fits+i*560u,40960u+i*560u,560u)!=1) goto out;
+    if (!(j->fit_cached_mask & (1u << want_mode))) {
+        u32 *dst = j->fit_cache[want_mode - 1u];
+        for (u32 i = 0u; i < 560u; ++i) dst[i] = j->fits[i];
+        __asm__ volatile ("dsb sy" ::: "memory");
+        j->fit_cached_mask |= (1u << want_mode);
+    }
     u32 pos=0;
     if (((u32 (*)(u32 *,u32,u32,u32 *))0x1033A9AFu)(file,65536u,0u,&pos)!=1u || pos!=65536u) goto out;
     for (u32 n=0;n<bytes;n+=65536u) {
@@ -54,11 +86,16 @@ IMG_FN static void l84_prepare(custom_disp_state *s,u32 *file,u32 length)
     }
     if (nu && !nu_check125(j->table,(bytes>>2)-NU_DIR)) goto out;
     j->nu=nu;
-    j->mode=s->lut_mode;
+    j->mode=want_mode;
     j->count++;
     j->loadms=*(volatile u32 *)CM_MS_CLOCK-now;
 out:
     __atomic_store_n(&j->owner,0u,__ATOMIC_RELEASE);
+}
+
+IMG_FN static void l84_prepare(custom_disp_state *s,u32 *file,u32 length)
+{
+    l84_prepare_for(s, file, length, s->lut_mode);
 }
 
 IMG_FN static void l84_row(u16 *Y,u16 *C,const u32 *t,u32 pairs,u32 strength)

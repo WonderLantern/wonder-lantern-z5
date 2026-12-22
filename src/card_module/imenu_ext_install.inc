@@ -31,8 +31,9 @@ static void imenu_ext_install(cm_t *c)
     u32 text = 0u, extra = 0u;
     for (u32 i = 0; i < 47u; ++i) if (stock[4u * i] == 0x1Au) { text = stock[4u * i + 1u]; extra = stock[4u * i + 3u]; }
     for (u32 k = 0; k < IMENU_EXT_COUNT; ++k) {
-        f1[4u * k] = IMENU_EXT_FIRST + k; f1[4u * k + 1u] = text;
-        f1[4u * k + 2u] = 0u; f1[4u * k + 3u] = extra;
+        (void)text; (void)extra;
+        f1[4u * k] = IMENU_EXT_FIRST + k; f1[4u * k + 1u] = IMENU_EXT_SLOT0 + k;   /* D13: our text slot */
+        f1[4u * k + 2u] = 0u; f1[4u * k + 3u] = 0x25F40000u | (0x2FD4u + k);       /* D13: our list row, no movie row */
     }
     for (u32 k = 0; k < IMENU_EXT_COUNT && IMENU_EXT_CELL0 + k < 12u; ++k)   /* B110: the 5th has no default cell */
         s->imenu_codes[IMENU_EXT_CELL0 + k] = (u16)(IMENU_EXT_FIRST + k);
@@ -85,7 +86,7 @@ static void imenu_ext_install(cm_t *c)
                 copy_words(r, stock_rows, 7u);
                 r[0] = IMENU_EXT_SLOT0 + k;
                 r[4] = 0x1001u | 0x2000u;                 /* ENTRY_FLAGS | F_UTF16 */
-                r[5] = IMENU_IMG_BASE + (c->hans ? IMENU_PIC_F1_ZH_0 : IMENU_PIC_F1_EN_0) + k;
+                r[5] = IMENU_IMG_BASE + (CM_JAPANESE ? IMENU_PIC_F1_JP_0 : CM_RUSSIAN ? IMENU_PIC_F1_RU_0 : CM_HANT ? IMENU_PIC_F1_HANT_0 : CM_HANS ? IMENU_PIC_F1_ZH_0 : IMENU_PIC_F1_EN_0) + k;
                 r[6] = 0x2FD4u + k;
                 u32 *m = f1_events + total + (1u + k) * IMENU_ROW_WORDS;
                 copy_words(m, (const u32 *)stock_ev[0] - 1, IMENU_ROW_WORDS);

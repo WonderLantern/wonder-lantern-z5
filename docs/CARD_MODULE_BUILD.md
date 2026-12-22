@@ -1,8 +1,8 @@
 # 卡模块构建与 fork 发布
 
-## C140：逐字节重建 `card/Z5APP.BIN`
+## D39：逐字节重建 `card/Z5APP.BIN`
 
-当前发布的模块 `card/Z5APP.BIN`（C140，SHA-256 `5b48b7f92a3356fc04314667c9e639d676fde744227701d024817954a80aab10`）可以从本仓库源码逐字节重建（作者 2026-12-17 在 Windows 上复现）。需要：
+当前发布的模块 `card/Z5APP.BIN`（D39，SHA-256 `771030826a25ce2b78bd29ac053e509127a1e8afb38e8eb40878c6e0d83203b4`）可以从本仓库源码逐字节重建（作者 2026-12-23 在 Windows 上复现，选项与 C140 相同）。需要：
 
 - Python 3.10+，带 `capstone`（SDK 的映像检查用）；
 - `arm-none-eabi-gcc` **14.2.1** 与配套 binutils，放在 PATH 里；
@@ -16,12 +16,12 @@ export Z5_EXTRA="-DB2_LVSZ -DJPEG_LOG -DBURST_EXTRA_BITS=0x60u -DJPEG_A42 -DJPEG
 python -B src/card_module/build.py --sdk src/z5mod-sdk \
   --firmware /path/to/group108/EG165050.BIN \
   --legacy-firmware /path/to/legacy/EG165050.BIN \
-  -o build/c140/Z5APP.BIN
+  -o build/d39/Z5APP.BIN
 ```
 
-`build.py` 自带 `-DVUI_DIAG_FOCUS -DBULB_MENU`，其余选项由 `Z5_EXTRA` 传入（即上面的列表）。输出目录必须不存在。结尾打印的 `module sha256` 应为 `5b48b7f9…ab10`。
+`build.py` 自带 `-DVUI_DIAG_FOCUS -DBULB_MENU`，其余选项由 `Z5_EXTRA` 传入（即上面的列表）。输出目录必须不存在。结尾打印的 `module sha256` 应为 `77103082…03b4`。
 
-C140 构建不再需要下面旧章节里的 `z5mod-sdk.patch` 步骤：SDK 已经放在仓库里。以下为 B52–B113 时期的说明，留作参考。
+C140 起的构建不再需要下面旧章节里的 `z5mod-sdk.patch` 步骤：SDK 已经放在仓库里。以下为 B52–B113 时期的说明，留作参考。
 
 ---
 

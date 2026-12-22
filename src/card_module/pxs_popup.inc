@@ -127,6 +127,11 @@ IMG_FN static u32 pp_glyph(u32 k, u32 col)
     u32 lo = 0x0909097Fu, hi = 0x06u;                /* P */
     if (k == 1u) { lo = 0x14081463u; hi = 0x63u; }   /* X */
     if (k == 2u) { lo = 0x49494946u; hi = 0x31u; }   /* S */
+    if (CM_RUSSIAN) {
+        if (k == 0u) { lo = 0x4141413Eu; hi = 0x22u; }
+        else if (k == 1u) { lo = 0x0101017Fu; hi = 0x7Fu; }
+        else { lo = 0u; hi = 0u; }
+    }
     return col < 4u ? (lo >> (8u * col)) & 0x7Fu : hi;
 }
 

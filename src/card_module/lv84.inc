@@ -3,8 +3,14 @@ IMG_FN static u32 lv84_load(lv_t *l,custom_disp_state *s)
 {
     if (!s->lut_names || s->lut_str>3u) return 0u;
     l64_job *j=L64_JOB(s);
-    if (!j->mode || j->mode!=s->lut_mode) return 0u;
-    const s16 *f=(const s16 *)j->fits+280u*s->lut_str;
+    const s16 *f=0;
+    if (s->lut_mode && s->lut_mode<=LUT_SLOTS && (j->fit_cached_mask & (1u << s->lut_mode))) {
+        f=(const s16 *)j->fit_cache[s->lut_mode - 1u]+280u*s->lut_str;
+    } else if (j->mode && j->mode==s->lut_mode) {
+        f=(const s16 *)j->fits+280u*s->lut_str;
+    } else {
+        return 0u;
+    }
     for (u32 i=0;i<9u;i++) if (f[i]<-2048 || f[i]>3072) return 0u;
     for (u32 i=10;i<205u;i++) if ((u16)f[i]>4096u) return 0u;
     for (u32 i=205;i<269u;i+=2u)

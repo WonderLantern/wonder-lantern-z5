@@ -180,6 +180,8 @@ typedef struct {
     u32 s38_elbl_ring[64][12];    /* ms, wr_AEC, rd_AF0, elblY, dispY, ringWrY, ringRdY, col4_0, col4_1, irq66_0, irq66_1, ph|cnt1C */
     u32 s38_p1_snap[16];          /* static RAM ptrs: C18C6994/98, C1801B90/BD0/C10/C50, C236D7B0[0..7], C23519C4, C1886AEC */
     u32 boot_area_done;           /* S111: power-up 16:9 -> FX check done (appended; lp_t is sized by sizeof) */
+    u32 pxs_fix;                  /* S114: bit0 checked, bit1 suffix was PXS, bit2 prefix was PXS, bit3 folder set,
+                                   * bit4 lower NCZ_5 folder found, bits 16.. folder written */
 } lp_t;
 
 IMG_FN static void lp_sleep(u32 ms)
@@ -227,6 +229,11 @@ IMG_FN static u32 lp_pop_glyph(u32 ch, u32 col)
     if (ch == 'O') { lo = 0x4141413Eu; hi = 0x3Eu; return col < 4u ? (lo >> (8u * col)) & 0x7Fu : hi; }
     if (ch == 'K') { lo = 0x1408087Fu; hi = 0x63u; return col < 4u ? (lo >> (8u * col)) & 0x7Fu : hi; }
     if (ch == '!') { lo = 0x005F0000u; hi = 0x00u; return col < 4u ? (lo >> (8u * col)) & 0x7Fu : hi; }
+    if (ch == 0x0417u) { lo = 0x49494122u; hi = 0x36u; return col < 4u ? (lo >> (8u * col)) & 0x7Fu : hi; }
+    if (ch == 0x0410u) { lo = 0x0909097Eu; hi = 0x7Eu; return col < 4u ? (lo >> (8u * col)) & 0x7Fu : hi; }
+    if (ch == 0x041Fu) { lo = 0x0101017Fu; hi = 0x7Fu; return col < 4u ? (lo >> (8u * col)) & 0x7Fu : hi; }
+    if (ch == 0x0428u) { lo = 0x407F407Fu; hi = 0x7Fu; return col < 4u ? (lo >> (8u * col)) & 0x7Fu : hi; }
+    if (ch == 0x0425u) { lo = 0x14081463u; hi = 0x63u; return col < 4u ? (lo >> (8u * col)) & 0x7Fu : hi; }
     return 0u;
 }
 
@@ -333,6 +340,11 @@ IMG_FN static void lp_vui_toast(cm_t *c)
     if (mode == LP_POP_OK)       { c0 = 'O'; c1 = 'K'; c2 = '!'; }
     else if (mode == LP_POP_ERR) { c0 = 'E'; c1 = 'R'; c2 = 'R'; }
     else if (mode == LP_POP_REC) { c0 = 'R'; c1 = 'E'; c2 = 'C'; }
+    if (CM_RUSSIAN) {
+        if (mode == LP_POP_REC) { c0 = 0x0417u; c1 = 0x0410u; c2 = 0x041Fu; }
+        else if (mode == LP_POP_ERR) { c0 = 'O'; c1 = 0x0428u; c2 = '!'; }
+        else if (mode != LP_POP_OK) { c0 = 'C'; c1 = 'O'; c2 = 0x0425u; }
+    }
     for (u32 k = 0u; k < 3u; ++k) {
         u32 ch = (k == 0u) ? c0 : (k == 1u ? c1 : c2);
         for (u32 col_i = 0u; col_i < 5u; ++col_i) {
@@ -4348,6 +4360,67 @@ IMG_FN static void lp_s38d_p3_tick(lp_t *p)
     }
 }
 
+#ifdef PXS_CAPTURE
+/* S114: does A:\DCIM\nnn<suf>\NC_FLLST.DAT (or B:) exist? The camera puts NC_FLLST.DAT in every folder it makes. */
+IMG_FN static u32 lp_pxs_dir_has(u32 folder, const u32 *suf)
+{
+    char dp[64];
+    u32 n = pxs_dir_prefix_s(dp, folder, (const volatile char *)suf);
+    dp[n++] = 'N'; dp[n++] = 'C'; dp[n++] = '_'; dp[n++] = 'F'; dp[n++] = 'L'; dp[n++] = 'L'; dp[n++] = 'S';
+    dp[n++] = 'T'; dp[n++] = '.'; dp[n++] = 'D'; dp[n++] = 'A'; dp[n++] = 'T'; dp[n] = 0;
+    if (pxs_file_exists(dp)) return 1u;
+    dp[0] = 'B';
+    return pxs_file_exists(dp);
+}
+
+/* S114: a power-off during a pixel-shift set leaves folder suffix "PXSnn", file prefix "PXS" and the set's folder
+ * number in the camera settings (the set restores them only at its end), so later photos and movies go into the
+ * PXS folder. Once per power-up, before any set can start: put the names back and choose the user's folder. */
+IMG_FN static void lp_pxs_names_fix(lp_t *p)
+{
+    u32 (*rbuf)(u32, void *, u32) = (u32 (*)(u32, void *, u32))(PXS_FN_SET_READ_BUF | 1u);
+    u32 (*wbuf)(u32, const void *, u32) = (u32 (*)(u32, const void *, u32))(PXS_FN_SET_WRITE_BUF | 1u);
+    u32 suf[2], pfx = 0u;
+    suf[0] = 0u; suf[1] = 0u;
+    if (rbuf(PXS_KEY_SUFFIX, suf, 6u) != 1u || rbuf(PXS_KEY_PREFIX, &pfx, 4u) != 1u) return;
+    u32 bad_suf = (suf[0] & 0x00FFFFFFu) == 0x00535850u;          /* "PXS" */
+    u32 bad_pfx = (pfx & 0x00FFFFFFu) == 0x00535850u;
+    p->pxs_fix = 1u | (bad_suf << 1) | (bad_pfx << 2);
+    if (bad_pfx) {
+        u32 dsc = 0x00435344u;                                     /* "DSC\0" */
+        wbuf(PXS_KEY_PREFIX, &dsc, 4u);
+    }
+    if (!bad_suf) return;
+    u32 cur = ((u32 (*)(u32))(PXS_FN_SET_READ | 1u))(PXS_KEY_FOLDER) & 0xFFFFu;
+    u32 ncz[2];
+    ncz[0] = 0x5F5A434Eu; ncz[1] = 0x35u;                          /* "NCZ_5\0" */
+    wbuf(PXS_KEY_SUFFIX, ncz, 6u);
+    if (cur < 100u || cur > 999u) return;
+    u32 to = 0u;
+    for (u32 cand = cur; cand > 100u && cur - cand < 60u && !to; ) {   /* the folder the set started from */
+        --cand;
+        if (lp_pxs_dir_has(cand, ncz)) { to = cand; p->pxs_fix |= 0x10u; }
+    }
+    for (u32 nf = cur + 1u; !to && nf <= 999u; ++nf) {             /* else a free number above */
+        u32 used = 0u;
+        for (u32 s = 0u; s < 5u && !used; ++s) {
+            u32 sw[2];
+            if (s == 0u) { sw[0] = ncz[0]; sw[1] = ncz[1]; }
+            else {
+                sw[0] = 0x00535850u | ((s <= 2u ? '0' : s == 3u ? '1' : '2') << 24);
+                sw[1] = (u32)(s == 1u ? '4' : s == 2u ? '8' : s == 3u ? '6' : '4');
+            }
+            used = lp_pxs_dir_has(nf, sw);
+        }
+        if (!used) to = nf;
+    }
+    if (to) {
+        ((u32 (*)(u32, u32))(PXS_FN_SET_WRITE | 1u))(PXS_KEY_FOLDER, to);
+        p->pxs_fix |= 0x8u | (to << 16);
+    }
+}
+#endif
+
 IMG_FN static void lp_watch(cm_t *c)
 {
     bt_t *bt = BTP(c);
@@ -4359,6 +4432,9 @@ IMG_FN static void lp_watch(cm_t *c)
     /* S111: a power-off with Live Photo on leaves 16:9; Live Photo always starts off, so restore FX once */
     if (!p->boot_area_done && *(volatile u32 *)CM_MS_CLOCK >= 5000u) {
         p->boot_area_done = 1u;
+#ifdef PXS_CAPTURE
+        lp_pxs_names_fix(p);                                       /* S114 */
+#endif
         if (!p->enabled && (((u32 (*)(u32))(LP_FN_PCM_PROP | 1u))(0x0402u) & 0xFFu) == 4u &&
             ((u32 (*)(u32, u32))(LP_FN_SET_VALID | 1u))(0x0402u, 0u) == 0x2001u)
             ((u32 (*)(u32, u32))(LP_FN_SET_ONE | 1u))(0x0402u, 0u);
@@ -4383,8 +4459,8 @@ IMG_FN static void lp_set_slot(const u16 *s, u32 n, u32 slot)
     if (n > 31u) n = 31u;
     for (u32 i = 0u; i < n; ++i) buf[i] = s[i];
     buf[n] = 0u;
-    FW(set_fn, UTF16_SET)(buf, slot, HANS_STYLE);
-    *(volatile u8 *)RUNTIME_STYLE = HANS_FONT;
+    d7_menu_set(buf, slot, HANS_STYLE);
+    *(volatile u8 *)RUNTIME_STYLE = CM_RUSSIAN ? 16u : HANS_FONT;
 }
 
 IMG_FN static void lp_put_u(u16 *b, u32 *n, u32 v)
@@ -4410,7 +4486,7 @@ IMG_FN static void lp_put_hex2(u16 *b, u32 *n, u32 v)
 
 IMG_FN static void lp_put_title(u16 *b, u32 *n, u32 hans)
 {
-    if (hans) {
+    if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[(*n)++] = 0x30E9u; ((volatile u16 *)b)[(*n)++] = 0x30A4u; ((volatile u16 *)b)[(*n)++] = 0x30D6u; ((volatile u16 *)b)[(*n)++] = 0x30D5u; ((volatile u16 *)b)[(*n)++] = 0x30A9u; ((volatile u16 *)b)[(*n)++] = 0x30C8u; } else { ((volatile u16 *)b)[(*n)++] = 0x0416u; ((volatile u16 *)b)[(*n)++] = 0x0438u; ((volatile u16 *)b)[(*n)++] = 0x0432u; ((volatile u16 *)b)[(*n)++] = 0x043Eu; ((volatile u16 *)b)[(*n)++] = 0x0435u; ((volatile u16 *)b)[(*n)++] = 0x0020u; ((volatile u16 *)b)[(*n)++] = 0x0444u; ((volatile u16 *)b)[(*n)++] = 0x043Eu; ((volatile u16 *)b)[(*n)++] = 0x0442u; ((volatile u16 *)b)[(*n)++] = 0x043Eu; } } else if (hans) {
         b[(*n)++] = 0x5B9Eu; b[(*n)++] = 0x51B5u; b[(*n)++] = 0x7167u; b[(*n)++] = 0x7247u; /* 实况照片 */
     } else {
         b[(*n)++] = 'L'; b[(*n)++] = 'i'; b[(*n)++] = 'v'; b[(*n)++] = 'e'; b[(*n)++] = ' ';
@@ -4422,7 +4498,7 @@ IMG_FN static void lp_entry_label(cm_t *c)
 {
     u16 b[24];
     u32 n = 0u;
-    lp_put_title(b, &n, c ? c->hans : 1u);
+    lp_put_title(b, &n, CM_HANS);
     lp_set_slot(b, n, LP_SLOT_ENTRY);
 }
 
@@ -4430,19 +4506,19 @@ IMG_FN static void lp_sub_labels(cm_t *c)
 {
     u16 b[28];
     u32 n;
-    u32 hans = c ? c->hans : 1u;
+    u32 hans = CM_HANS;
     bt_t *bt = c ? BTP(c) : 0;
     lp_t *p = (bt && bt->lp_mem) ? (lp_t *)bt->lp_mem : 0;
     u32 on = p ? p->enabled : 0u;
     u32 dur = p ? p->dur_idx : 0u;
 
     n = 0u;
-    if (hans) { b[n++] = 0x5F00u; b[n++] = 0x5173u; b[n++] = 0xFF1Au; b[n++] = on ? 0x5F00u : 0x5173u; }
+    if (CM_RUSSIAN || CM_JAPANESE) { if (on) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30E2u; ((volatile u16 *)b)[n++] = 0x30FCu; ((volatile u16 *)b)[n++] = 0x30C9u; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x30AAu; ((volatile u16 *)b)[n++] = 0x30F3u; } else { ((volatile u16 *)b)[n++] = 0x0420u; ((volatile u16 *)b)[n++] = 0x0435u; ((volatile u16 *)b)[n++] = 0x0436u; ((volatile u16 *)b)[n++] = 0x0438u; ((volatile u16 *)b)[n++] = 0x043Cu; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x0412u; ((volatile u16 *)b)[n++] = 0x043Au; ((volatile u16 *)b)[n++] = 0x043Bu; ((volatile u16 *)b)[n++] = 0x002Eu; } } else { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30E2u; ((volatile u16 *)b)[n++] = 0x30FCu; ((volatile u16 *)b)[n++] = 0x30C9u; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x30AAu; ((volatile u16 *)b)[n++] = 0x30D5u; } else { ((volatile u16 *)b)[n++] = 0x0420u; ((volatile u16 *)b)[n++] = 0x0435u; ((volatile u16 *)b)[n++] = 0x0436u; ((volatile u16 *)b)[n++] = 0x0438u; ((volatile u16 *)b)[n++] = 0x043Cu; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x0412u; ((volatile u16 *)b)[n++] = 0x044Bu; ((volatile u16 *)b)[n++] = 0x043Au; ((volatile u16 *)b)[n++] = 0x043Bu; ((volatile u16 *)b)[n++] = 0x002Eu; } } } else if (hans) { b[n++] = 0x5F00u; b[n++] = 0x5173u; b[n++] = 0xFF1Au; b[n++] = on ? 0x5F00u : 0x5173u; }
     else { b[n++] = 'L'; b[n++] = 'i'; b[n++] = 'v'; b[n++] = 'e'; b[n++] = ':'; b[n++] = ' '; if (on) { b[n++] = 'O'; b[n++] = 'N'; } else { b[n++] = 'O'; b[n++] = 'F'; b[n++] = 'F'; } }
     lp_set_slot(b, n, LP_SLOT_ROW0 + 0u);
 
     n = 0u;
-    if (hans) {
+    if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30B8u; ((volatile u16 *)b)[n++] = 0x30ABu; ((volatile u16 *)b)[n++] = 0x30F3u; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; } else { ((volatile u16 *)b)[n++] = 0x0414u; ((volatile u16 *)b)[n++] = 0x043Bu; ((volatile u16 *)b)[n++] = 0x0438u; ((volatile u16 *)b)[n++] = 0x0442u; ((volatile u16 *)b)[n++] = 0x002Eu; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; } b[n++] = ((dur & 1u) == 0u) ? '3' : '2'; if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x30D3u; ((volatile u16 *)b)[n++] = 0x30E7u; ((volatile u16 *)b)[n++] = 0x30A6u; ((volatile u16 *)b)[n++] = 0x0020u; } else { ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x0441u; ((volatile u16 *)b)[n++] = 0x0020u; } } else if (hans) {
         b[n++] = 0x65F6u; b[n++] = 0x957Fu; b[n++] = 0xFF1Au;
         b[n++] = ((dur & 1u) == 0u) ? '3' : '2'; b[n++] = 0x79D2u; b[n++] = ' ';
     } else {
@@ -4453,27 +4529,27 @@ IMG_FN static void lp_sub_labels(cm_t *c)
     lp_set_slot(b, n, LP_SLOT_ROW0 + 1u);
 
     n = 0u;
-    if (hans) { b[n++] = 0x72B6u; b[n++] = 0x6001u; b[n++] = 0xFF1Au; }
+    if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30B8u; ((volatile u16 *)b)[n++] = 0x30E7u; ((volatile u16 *)b)[n++] = 0x30A6u; ((volatile u16 *)b)[n++] = 0x30BFu; ((volatile u16 *)b)[n++] = 0x30A4u; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; } else { ((volatile u16 *)b)[n++] = 0x0421u; ((volatile u16 *)b)[n++] = 0x0442u; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x0442u; ((volatile u16 *)b)[n++] = 0x0443u; ((volatile u16 *)b)[n++] = 0x0441u; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; } } else if (hans) { b[n++] = 0x72B6u; b[n++] = 0x6001u; b[n++] = 0xFF1Au; }
     else      { b[n++] = 'S'; b[n++] = 't'; b[n++] = 'a'; b[n++] = 't'; b[n++] = ':'; b[n++] = ' '; }
     if (p && p->err_code == 0x3Au) {                /* S106: pixel shift still writing / restoring */
-        if (hans) { b[n++] = 0x50CFu; b[n++] = 0x7D20u; b[n++] = 0x4F4Du; b[n++] = 0x79FBu; b[n++] = 0x5199u;
+        if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30ECu; ((volatile u16 *)b)[n++] = 0x30F3u; ((volatile u16 *)b)[n++] = 0x30B7u; ((volatile u16 *)b)[n++] = 0x30E3u; ((volatile u16 *)b)[n++] = 0x30ADu; ((volatile u16 *)b)[n++] = 0x30EDu; ((volatile u16 *)b)[n++] = 0x30AFu; } else { ((volatile u16 *)b)[n++] = 0x0437u; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x043Fu; ((volatile u16 *)b)[n++] = 0x0438u; ((volatile u16 *)b)[n++] = 0x0441u; ((volatile u16 *)b)[n++] = 0x044Cu; ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x0441u; ((volatile u16 *)b)[n++] = 0x0435u; ((volatile u16 *)b)[n++] = 0x0440u; ((volatile u16 *)b)[n++] = 0x0438u; ((volatile u16 *)b)[n++] = 0x0438u; } } else if (hans) { b[n++] = 0x50CFu; b[n++] = 0x7D20u; b[n++] = 0x4F4Du; b[n++] = 0x79FBu; b[n++] = 0x5199u;
                     b[n++] = 0x5361u; b[n++] = 0x4E2Du; b[n++] = 0xFF0Cu; b[n++] = 0x7A0Du; b[n++] = 0x5019u; }
         else { b[n++] = 'p'; b[n++] = 'i'; b[n++] = 'x'; b[n++] = 'e'; b[n++] = 'l'; b[n++] = ' '; b[n++] = 's';
                b[n++] = 'h'; b[n++] = 'i'; b[n++] = 'f'; b[n++] = 't'; b[n++] = ' '; b[n++] = 'b'; b[n++] = 'u';
                b[n++] = 's'; b[n++] = 'y'; }
     } else if (p && p->err_code == 0xEAu) {         /* S112: RAW only - Live Photo needs a JPG */
-        if (hans) { b[n++] = 0x9700u; b[n++] = 0x8981u; b[n++] = 'J'; b[n++] = 'P'; b[n++] = 'E'; b[n++] = 'G'; }
+        if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x004Au; ((volatile u16 *)b)[n++] = 0x0050u; ((volatile u16 *)b)[n++] = 0x0045u; ((volatile u16 *)b)[n++] = 0x0047u; ((volatile u16 *)b)[n++] = 0x30CEu; ((volatile u16 *)b)[n++] = 0x30DFu; } else { ((volatile u16 *)b)[n++] = 0x043Du; ((volatile u16 *)b)[n++] = 0x0443u; ((volatile u16 *)b)[n++] = 0x0436u; ((volatile u16 *)b)[n++] = 0x0435u; ((volatile u16 *)b)[n++] = 0x043Du; ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x004Au; ((volatile u16 *)b)[n++] = 0x0050u; ((volatile u16 *)b)[n++] = 0x0045u; ((volatile u16 *)b)[n++] = 0x0047u; } } else if (hans) { b[n++] = 0x9700u; b[n++] = 0x8981u; b[n++] = 'J'; b[n++] = 'P'; b[n++] = 'E'; b[n++] = 'G'; }
         else { b[n++] = 'n'; b[n++] = 'e'; b[n++] = 'e'; b[n++] = 'd'; b[n++] = 's'; b[n++] = ' ';
                b[n++] = 'J'; b[n++] = 'P'; b[n++] = 'E'; b[n++] = 'G'; }
     } else if (p && p->err_code) {
         b[n++] = 'E'; lp_put_hex2(b, &n, p->err_code);
     } else if (!on) {
-        if (hans) { b[n++] = 0x5173u; b[n++] = 0x95EDu; } else { b[n++] = 'O'; b[n++] = 'F'; b[n++] = 'F'; }
+        if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30AAu; ((volatile u16 *)b)[n++] = 0x30D5u; } else { ((volatile u16 *)b)[n++] = 0x0432u; ((volatile u16 *)b)[n++] = 0x044Bu; ((volatile u16 *)b)[n++] = 0x043Au; ((volatile u16 *)b)[n++] = 0x043Bu; ((volatile u16 *)b)[n++] = 0x002Eu; } } else if (hans) { b[n++] = 0x5173u; b[n++] = 0x95EDu; } else { b[n++] = 'O'; b[n++] = 'F'; b[n++] = 'F'; }
     } else if (p && p->saved_cnt) {
-        if (hans) { b[n++] = 0x5DF2u; b[n++] = 0x5B58u; b[n++] = ' '; } else { b[n++] = 'O'; b[n++] = 'K'; b[n++] = ' '; }
+        if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30DBu; ((volatile u16 *)b)[n++] = 0x30BEu; ((volatile u16 *)b)[n++] = 0x30F3u; ((volatile u16 *)b)[n++] = 0x0020u; } else { ((volatile u16 *)b)[n++] = 0x0441u; ((volatile u16 *)b)[n++] = 0x043Eu; ((volatile u16 *)b)[n++] = 0x0445u; ((volatile u16 *)b)[n++] = 0x0440u; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x043Du; ((volatile u16 *)b)[n++] = 0x0435u; ((volatile u16 *)b)[n++] = 0x043Du; ((volatile u16 *)b)[n++] = 0x043Eu; ((volatile u16 *)b)[n++] = 0x0020u; } } else if (hans) { b[n++] = 0x5DF2u; b[n++] = 0x5B58u; b[n++] = ' '; } else { b[n++] = 'O'; b[n++] = 'K'; b[n++] = ' '; }
         lp_put_u(b, &n, p->saved_cnt);
     } else {
-        if (hans) { b[n++] = 0x5C31u; b[n++] = 0x7EEAu; } else { b[n++] = 'R'; b[n++] = 'e'; b[n++] = 'a'; b[n++] = 'd'; b[n++] = 'y'; }
+        if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30B8u; ((volatile u16 *)b)[n++] = 0x30E5u; ((volatile u16 *)b)[n++] = 0x30F3u; ((volatile u16 *)b)[n++] = 0x30D3u; ((volatile u16 *)b)[n++] = 0x004Fu; ((volatile u16 *)b)[n++] = 0x004Bu; } else { ((volatile u16 *)b)[n++] = 0x0433u; ((volatile u16 *)b)[n++] = 0x043Eu; ((volatile u16 *)b)[n++] = 0x0442u; ((volatile u16 *)b)[n++] = 0x043Eu; ((volatile u16 *)b)[n++] = 0x0432u; ((volatile u16 *)b)[n++] = 0x043Eu; } } else if (hans) { b[n++] = 0x5C31u; b[n++] = 0x7EEAu; } else { b[n++] = 'R'; b[n++] = 'e'; b[n++] = 'a'; b[n++] = 'd'; b[n++] = 'y'; }
     }
     lp_set_slot(b, n, LP_SLOT_ROW0 + 2u);
 }
@@ -4484,8 +4560,9 @@ IMG_FN static void lp_show(cm_t *c)
     u32 n = 0u;
     lp_entry_label(c);
     lp_sub_labels(c);
-    lp_put_title(b, &n, c ? c->hans : 1u);
+    lp_put_title(b, &n, CM_HANS);
     lp_set_slot(b, n, SLOT_TITLE_V);
+    if (c->title) ((volatile u32 *)c->title)[1] = 3u; /* LP/PXS title slots always UTF-16. */
     c->title_slot = SLOT_TITLE_V;
     ((volatile u32 *)PAGE0)[10] = BTP(c)->lp_hdr;
     FW(page_fn, OPEN_PAGE)(2u, OWN_INDEX);

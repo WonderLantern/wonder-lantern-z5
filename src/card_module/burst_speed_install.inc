@@ -10,7 +10,7 @@ static u32 install_burst_page(cm_t *c, u32 *title, u32 first_map)
     u32 *disp = (u32 *)z5_alloc(2u * 4u, 0);
     u32 *hdr = (u32 *)z5_alloc(7u * 4u, 0);
     if (!rows || !disp || !hdr) return 111u;
-    u32 kind = c->hans ? F_UTF16 : F_ASCII;
+    u32 kind = (c->hans || CM_RUSSIAN || CM_JAPANESE) ? F_UTF16 : F_ASCII;
     copy_words(rows, (const u32 *)GRID_ROWS, ROW_WORDS);
     copy_words(rows + ROW_WORDS, rows, ROW_WORDS);
     rows[0] = BURST_SLOT_MECH;  rows[4] = PLAIN_ROW | kind; rows[6] = BURST_ID_MECH;
@@ -28,11 +28,6 @@ static u32 install_burst_page(cm_t *c, u32 *title, u32 first_map)
 #ifdef BULB_MENU
 /* Photo shooting menu (page 0x46; emulator trace 2026-11-16: descriptor 0xC18330E4, header 0xC1876878, 34 rows
  * 0x114EE2E8, key maps 0x1153DD90, count 0x00080022). Same scheme as the SETUP row: heap copy + one row. */
-#define PHOTO_HDR      0xC1876878u
-#define PHOTO_ROWS     0x114EE2E8u
-#define PHOTO_DISP     0x1153DD90u
-#define PHOTO_COUNT    0x00080022u
-#define PHOTO_STOCK    34u
 
 /* build_map, then left (0x249, 0x264; stock: back) calls dn_fn and stays. */
 __attribute__((unused)) static u32 bt_map(u32 src, u32 up_fn, u32 dn_fn)
@@ -242,7 +237,7 @@ static u32 install_bt(cm_t *c, u32 *title, u32 first_map)
 #endif
     BTP(c)->hdr = (u32)hdr;
     BTP(c)->map0 = disp[0];
-    BTP(c)->entry_row = (u32)e;
+    BTP(c)->entry_row = (u32)(prow + PHOTO_STOCK * ROW_WORDS);   /* Timer owner, not last LP/PXS row. */
     bt_labels(c);
     ph[3] = (u32)prow;
     ph[4] = (u32)pdisp;

@@ -200,6 +200,26 @@ IMG_FN static u32 imenu_grid_flip(cm_t *c, custom_disp_state *s, u32 kind, u32 n
 }
 #endif
 
+#ifdef IMENU_EXT
+/* D13: before the f1 title (41) or the list mark (43) is looked up. r[5] is the page for kind 41 (stock
+ * 0x1047D1BE); the stock then looks widget 0x811 up in page +0xC and stores the value with the widget's own kind. */
+IMG_FN static void imenu_f1_read(custom_disp_state *s, u32 kind, const u32 *r)
+{
+    const u32 key = r[14];
+    u32 ext = 0u;
+    if (key < 0x1135u || key > 0x1140u || !s->imenu_ext_f1) return;
+    if (s->imenu_f1_page && imenu_is_ext(s->imenu_codes[key - 0x1135u])) ext = 1u;
+    if (s->imenu_f1_page && (ext || kind == 43u)) s->imenu_ext_f1_titled = 0u;   /* slots are shared: write again */
+    if (kind != 41u || r[5] < RAM_LO || r[5] >= RAM_HI || (r[5] & 3u)) return;
+    const u32 cont = *(const volatile u32 *)(r[5] + 0xCu);
+    if (cont < RAM_LO || cont >= RAM_HI) return;
+    volatile u32 *w = ((volatile u32 *(*)(u32, u32))(0x10446EB8u | 1u))(0x811u, cont);
+    if ((u32)w < RAM_LO || (u32)w >= RAM_HI) return;
+    if (ext && w[3] == 1u) w[3] = IMENU_TITLE_SLOT_KIND;
+    else if (!ext && w[3] == IMENU_TITLE_SLOT_KIND) w[3] = 1u;
+}
+#endif
+
 IMG_FN static u32 imenu_vui(cm_t *c, u32 kind, u32 *r)
 {
     custom_disp_state *s = c ? (custom_disp_state *)c->custom_state : 0;
@@ -219,13 +239,18 @@ IMG_FN static u32 imenu_vui(cm_t *c, u32 kind, u32 *r)
         return kind;
     }
 #endif
+#ifdef IMENU_EXT
+    if (kind == 41u || kind == 43u) imenu_f1_read(s, kind, r);
+#endif
     if (kind >= 40u && kind <= 43u) {
         const u32 key = r[14];
         if (key >= 0x1135u && key <= 0x1140u &&
             (kind == 40u ? s->imenu_page : s->imenu_f1_page))
         {
             u32 code=s->imenu_codes[key-0x1135u];
-            if (imenu_is_ext(code) && (!s->imenu_ext_lists || !s->imenu_ext_carrier[code-IMENU_EXT_FIRST])) return kind;
+            /* D13: only the cell builder needs a carrier; f1 (41-43) shows our entry at once */
+            if (imenu_is_ext(code) && (!s->imenu_ext_lists || !s->imenu_ext_f1 ||
+                (kind == 40u && !s->imenu_ext_carrier[code-IMENU_EXT_FIRST]))) return kind;
             return 0x80000000u|code;
         }
     } else if (kind == 45u || kind == 46u) {

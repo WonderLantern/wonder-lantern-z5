@@ -144,6 +144,8 @@ IMG_FN static void lut_row_styles(custom_disp_state *s)
 }
 #endif
 
+IMG_FN static void l84_cache_fits(custom_disp_state *s, u32 *file, u32 mode, u32 length);
+
 /* Names of all ten slots (LUT page): one small read per file, from the name block at the end. */
 IMG_FN static void lut_scan_names(cm_t *c, custom_disp_state *s)
 {
@@ -161,6 +163,7 @@ IMG_FN static void lut_scan_names(cm_t *c, custom_disp_state *s)
         lut_thumb_read(s, file, mode, length);
 #endif
         u32 extra=ok && length==0x410000u && FW(readat_fn,FW_READAT)(file,tail,65024u,32u)==1;
+        l84_cache_fits(s, file, mode, length);
         FW(close_fn, FW_CLOSE)(file);
         lut_set_name(s, mode, ok ? blk : 0, extra ? tail : 0);
     }
@@ -168,13 +171,15 @@ IMG_FN static void lut_scan_names(cm_t *c, custom_disp_state *s)
 
 /* Read X:\LUT\<mode>.WL3L and build the tables. Returns 1 when ready. */
 #include "l84.inc"
-IMG_FN static u32 lut_load(cm_t *c, custom_disp_state *s)
+IMG_FN static u32 lut_load_for(cm_t *c, custom_disp_state *s, u32 want_mode, u32 want_str, u32 silent_lv)
 {
-    s->lut_ready = 0u;
+    if (!silent_lv) {
+        s->lut_ready = 0u;
 #ifdef LUT_LV
-    lut_lv_off(s);
+        lut_lv_off(s);
 #endif
-    if (!s->lut_mode) return 0u;
+    }
+    if (!want_mode || want_mode > LUT_SLOTS) return 0u;
     if (!s->lut_mem) {
         s->lut_mem = (u32)FW(alloc_fn, FW_ALLOC)(LUT_MEM, 0);
         if (!s->lut_mem) { s->lut_error = 1u; return 0u; }
@@ -183,12 +188,12 @@ IMG_FN static u32 lut_load(cm_t *c, custom_disp_state *s)
     lut_layout((u8 *)s->lut_mem, &m);
     u32 tail[8],extra=0u;
     u32 file[16], length = 0u, err = 2u;   /* error codes shown after "!": 1 memory 2 open 3 size 4 read 5 header */
-    if (lut_open_file(c, file, s->lut_mode, &length)) {
+    if (lut_open_file(c, file, want_mode, &length)) {
         err = 3u;
         if (length == LUT_FILE_BYTES || length >= LUT_FILE_MAX) {
             /* 512 bytes per read, as the WAV loader: one large read fails on the camera (F/B86 camera "!").
              * B98: a thumbnail may follow the name block; only the table and the name are read here. */
-            l84_prepare(s,file,length);
+            l84_prepare_for(s, file, length, want_mode);
             extra=length==0x410000u && FW(readat_fn,FW_READAT)(file,tail,65024u,32u)==1;
             if (length > LUT_FILE_MAX) length = LUT_FILE_MAX;
             err = 0u;
@@ -200,7 +205,7 @@ IMG_FN static u32 lut_load(cm_t *c, custom_disp_state *s)
         }
         FW(close_fn, FW_CLOSE)(file);
     } else {
-        s->lut_missing |= 1u << s->lut_mode;
+        s->lut_missing |= 1u << want_mode;
     }
     const u8 *h = m.file;
     if (!err && (h[0] != 'W' || h[1] != 'L' || h[2] != '3' || h[3] != 'L' || h[4] != 1u || h[5] || h[6] != 17u || h[7]))
@@ -208,16 +213,22 @@ IMG_FN static u32 lut_load(cm_t *c, custom_disp_state *s)
     for (u32 i = 8u; !err && i < 14u; ++i) if (h[i]) err = 5u;            /* domain min 0 */
     for (u32 i = 14u; !err && i < 20u; ++i) if (h[i] != 0xFFu) err = 5u;  /* domain max 65535 */
     if (err) { s->lut_error = err; return 0u; }
-    lut_set_name(s, s->lut_mode, length == LUT_FILE_MAX ? h + LUT_FILE_BYTES : 0, extra ? tail : 0);
-    lut_build((const u16 *)(m.file + 22u), s->lut_str == 1u ? 192u : s->lut_str == 2u ? 128u : s->lut_str == 3u ? 64u : 256u,
-              m.C, m.P, m.D);
+    lut_set_name(s, want_mode, length == LUT_FILE_MAX ? h + LUT_FILE_BYTES : 0, extra ? tail : 0);
+    u32 str_q8 = want_str == 1u ? 192u : want_str == 2u ? 128u : want_str == 3u ? 64u : 256u;
+    lut_build((const u16 *)(m.file + 22u), str_q8, m.C, m.P, m.D);
+    if (!silent_lv) {
 #ifdef LUT_LV
-    lut_lv_fit(s, (const u16 *)(m.file + 22u),
-               s->lut_str == 1u ? 192u : s->lut_str == 2u ? 128u : s->lut_str == 3u ? 64u : 256u);
+        lut_lv_fit(s, (const u16 *)(m.file + 22u), str_q8);
 #endif
-    s->lut_error = 0u;
-    s->lut_ready = 1u;
+        s->lut_error = 0u;
+        s->lut_ready = 1u;
+    }
     return 1u;
+}
+
+IMG_FN static u32 lut_load(cm_t *c, custom_disp_state *s)
+{
+    return lut_load_for(c, s, s->lut_mode, s->lut_str, 0u);
 }
 
 IMG_FN static u32 lut_cfg_read(const char *path)   /* 0 none/bad, else 0x100 | mode | strength << 4 */
@@ -235,11 +246,11 @@ IMG_FN static u32 lut_cfg_read(const char *path)   /* 0 none/bad, else 0x100 | m
     return v;
 }
 
-IMG_FN static u32 lut_cfg_save(custom_disp_state *s)
+IMG_FN static u32 lut_cfg_save_for(custom_disp_state *s, u32 mode, u32 str)
 {
     u32 file[16], length = 0u, position = ~0u, written = 0u;
     u8 d[4];
-    d[0] = (u8)(s->lut_mode >= 10u ? 55u + s->lut_mode : 0x30u + s->lut_mode); d[1] = (u8)('0' + s->lut_str); d[2] = '\r'; d[3] = '\n';
+    d[0] = (u8)(mode >= 10u ? 55u + mode : 0x30u + mode); d[1] = (u8)('0' + str); d[2] = '\r'; d[3] = '\n';
     zero_words(file, 16u);
     FW(bind_fn, FW_BIND)(file, s->lut_cfg_path);
     if ((u32)FW(open_fn, FW_OPEN)(file, FS_WRITE_EXISTING, 0u) != FS_OPEN_OK) {
@@ -251,7 +262,12 @@ IMG_FN static u32 lut_cfg_save(custom_disp_state *s)
         FW(seek_fn, FW_SEEK)(file[2], 0u, 0u, &position) == 1 && !position)
         FW(write_fn, FW_WRITE)(file[2], d, sizeof(d), &written);
     FW(close_fn, FW_CLOSE)(file);
-    return written == sizeof(d) && lut_cfg_read(s->lut_cfg_path) == (0x100u | s->lut_mode | s->lut_str << 5);
+    return written == sizeof(d) && lut_cfg_read(s->lut_cfg_path) == (0x100u | mode | str << 5);
+}
+
+IMG_FN static u32 lut_cfg_save(custom_disp_state *s)
+{
+    return lut_cfg_save_for(s, s->lut_mode, s->lut_str);
 }
 
 /* One preset (or 关闭 / Off for 0) as "n 名称" / "n NAME" from the file's name block; without a block 自定义 / Custom,
@@ -304,7 +320,13 @@ u32 zh_len=0u,en_len=0u;
             en_put(e, &m, '!'); en_put(e, &m, '0' + (s->lut_error & 7u));
         }
     }
-    a44_set(c, hz, n, e, m, slot);
+    if ((CM_RUSSIAN || CM_JAPANESE) && mode && s->lut_names && (s->lut_named & (1u << mode))) {
+        e[m] = 0; d2_lut_name(e, slot);
+    } else if (CM_HANT && c->hans && mode && s->lut_names && (s->lut_named & (1u << mode))) {
+        hz[n]=0; /* Raw custom name stays exactly as in the card preset. */
+        FW(set_fn,UTF16_SET)(hz,slot,HANS_STYLE);
+        *(volatile u8 *)RUNTIME_STYLE=HANS_FONT;
+    } else a44_set(c, hz, n, e, m, slot);
 }
 
 /* The LUT page (关闭 + ten slots) borrows text slots 272-282: the grain pages rewrite 272-281 and the NEF-write row
@@ -357,8 +379,131 @@ IMG_FN static void lut_select91(cm_t *c,custom_disp_state *s,u32 mode,u32 streng
     if (!c->dg_buf) return;
     u32 *busy=(u32 *)(c->dg_buf+DG_SIZE+0x11200u);
     if (__atomic_exchange_n(busy,1u,__ATOMIC_ACQUIRE)) { s->lut_error=7u; return; }
+    if (s->lut_names) {
+        l64_job *j = L64_JOB(s);
+        __atomic_add_fetch(&j->defer_seq, 1u, __ATOMIC_RELEASE);
+        __atomic_store_n(&j->defer_pending, 0u, __ATOMIC_RELEASE);
+    }
     lut_set91(c,s,mode,strength);
     __atomic_store_n(busy,0u,__ATOMIC_RELEASE);
+}
+
+/* D9: i-menu dial preview — zero SD card I/O; full 4 MiB table load & cfg save deferred to burst_task. */
+IMG_FN static void lut_preview_d9(cm_t *c, custom_disp_state *s, u32 mode, u32 strength)
+{
+    if (!s || !s->lut_names) { lut_select91(c, s, mode, strength); return; }
+    l64_job *j = L64_JOB(s);
+    s->lut_mode = mode;
+    s->lut_str = strength;
+    s->lut_error = 0u;
+    if (!mode) {
+        s->lut_ready = 0u;
+#ifdef LUT_LV
+        lut_lv_off(s);
+#endif
+    } else {
+        if (j->mode != mode) s->lut_ready = 0u;
+#ifdef LUT_LV
+        if (mode <= LUT_SLOTS && (j->fit_cached_mask & (1u << mode))) {
+            u32 str_q8 = strength == 1u ? 192u : strength == 2u ? 128u : strength == 3u ? 64u : 256u;
+            lut_lv_fit(s, 0, str_q8);
+        }
+#endif
+    }
+    j->defer_mode = mode;
+    j->defer_str = strength;
+    j->defer_ms = *(const volatile u32 *)CM_MS_CLOCK;
+    __atomic_add_fetch(&j->defer_seq, 1u, __ATOMIC_RELEASE);
+    __atomic_store_n(&j->defer_pending, 1u, __ATOMIC_RELEASE);
+}
+
+/* D9: commit the latest deferred LUT selection (caller holds the busy lock). */
+IMG_FN static void lut_commit_one_d9(cm_t *c, custom_disp_state *s)
+{
+    l64_job *j = L64_JOB(s);
+    u32 seq0 = __atomic_load_n(&j->defer_seq, __ATOMIC_ACQUIRE);
+    u32 want_mode = j->defer_mode;
+    u32 want_str = j->defer_str;
+    if (!want_mode) {
+        if (__atomic_load_n(&j->defer_seq, __ATOMIC_ACQUIRE) == seq0) {
+            if (!lut_cfg_save_for(s, 0u, want_str)) s->lut_error = 6u;
+            if (__atomic_load_n(&j->defer_seq, __ATOMIC_ACQUIRE) == seq0)
+                __atomic_store_n(&j->defer_pending, 0u, __ATOMIC_RELEASE);
+        }
+        return;
+    }
+    /* Fast path: same LUT already loaded (only strength changed) -> rebuild 17^3 in RAM, 0 SD reads. */
+    if (j->mode == want_mode && s->lut_ready && s->lut_mem) {
+        lut_mem_t m;
+        lut_layout((u8 *)s->lut_mem, &m);
+        u32 str_q8 = want_str == 1u ? 192u : want_str == 2u ? 128u : want_str == 3u ? 64u : 256u;
+        lut_build((const u16 *)(m.file + 22u), str_q8, m.C, m.P, m.D);
+        if (__atomic_load_n(&j->defer_seq, __ATOMIC_ACQUIRE) == seq0) {
+            if (!lut_cfg_save_for(s, want_mode, want_str)) s->lut_error = 6u;
+            if (__atomic_load_n(&j->defer_seq, __ATOMIC_ACQUIRE) == seq0)
+                __atomic_store_n(&j->defer_pending, 0u, __ATOMIC_RELEASE);
+        }
+        return;
+    }
+    u32 ok = lut_load_for(c, s, want_mode, want_str, 1u);
+    if (__atomic_load_n(&j->defer_seq, __ATOMIC_ACQUIRE) == seq0) {
+        if (ok) {
+            s->lut_error = 0u;
+            s->lut_ready = 1u;
+#ifdef LUT_LV
+            if (!(j->fit_cached_mask & (1u << want_mode)) && s->lut_mem) {
+                lut_mem_t m;
+                lut_layout((u8 *)s->lut_mem, &m);
+                u32 str_q8 = want_str == 1u ? 192u : want_str == 2u ? 128u : want_str == 3u ? 64u : 256u;
+                lut_lv_fit(s, (const u16 *)(m.file + 22u), str_q8);
+            }
+#endif
+            if (!lut_cfg_save_for(s, want_mode, want_str)) s->lut_error = 6u;
+        } else {
+            s->lut_ready = 0u;
+        }
+        if (__atomic_load_n(&j->defer_seq, __ATOMIC_ACQUIRE) == seq0)
+            __atomic_store_n(&j->defer_pending, 0u, __ATOMIC_RELEASE);
+    }
+}
+
+/* D9: background poll from burst_task (every 50 ms). Commits immediately once dial strip closes,
+ * or after 500 ms idle inside the dial strip. */
+IMG_FN static void lut_defer_tick_d9(cm_t *c)
+{
+    custom_disp_state *s = c ? (custom_disp_state *)c->custom_state : 0;
+    if (!s || !s->lut_names || !c->dg_buf) return;
+    l64_job *j = L64_JOB(s);
+    if (!__atomic_load_n(&j->defer_pending, __ATOMIC_ACQUIRE)) return;
+    u32 in_strip = (*(const volatile u8 *)0xC18287A4u == 2u);
+    u32 now = *(const volatile u32 *)CM_MS_CLOCK;
+    if (in_strip && (now - j->defer_ms) < 500u) return;
+    u32 *busy = (u32 *)(c->dg_buf + DG_SIZE + 0x11200u);
+    if (__atomic_exchange_n(busy, 1u, __ATOMIC_ACQUIRE)) return;
+    lut_commit_one_d9(c, s);
+    __atomic_store_n(busy, 0u, __ATOMIC_RELEASE);
+}
+
+/* D9: synchronous safety net called before JPEG grading if shutter fires before burst_task finishes. */
+IMG_FN static void lut_commit_now_d9(cm_t *c, custom_disp_state *s)
+{
+    if (!s || !s->lut_names || !c->dg_buf) return;
+    l64_job *j = L64_JOB(s);
+    u32 *busy = (u32 *)(c->dg_buf + DG_SIZE + 0x11200u);
+    for (u32 tries = 0u; tries < 200u; ++tries) {
+        if (!__atomic_exchange_n(busy, 1u, __ATOMIC_ACQUIRE)) {
+            if (__atomic_load_n(&j->defer_pending, __ATOMIC_ACQUIRE) ||
+                (s->lut_mode && (!s->lut_ready || (j->table && j->mode != s->lut_mode)))) {
+                j->defer_mode = s->lut_mode;
+                j->defer_str = s->lut_str;
+                __atomic_store_n(&j->defer_pending, 1u, __ATOMIC_RELEASE);
+                lut_commit_one_d9(c, s);
+            }
+            __atomic_store_n(busy, 0u, __ATOMIC_RELEASE);
+            return;
+        }
+        L64_SLEEP(5u);
+    }
 }
 
 IMG_FN static u32 lut_change(u32 next_mode)
@@ -470,6 +615,12 @@ IMG_FN static void lut_site91(cm_t *c, const u32 *r, grain89_t *g89)
     h[0] = 0x3354554Cu; h[1] = e[0] = seq + 1u; e[1] = site;
     e[6] = s->lut_mode | s->lut_str << 8 | quality << 16;
     e[3] = 1u;
+    if (s->lut_mode && s->lut_names) {
+        l64_job *j = L64_JOB(s);
+        if (!s->lut_ready || __atomic_load_n(&j->defer_pending, __ATOMIC_ACQUIRE) ||
+            (j->table && j->mode != s->lut_mode))
+            lut_commit_now_d9(c, s);
+    }
 #ifdef SOFT_FOCUS
     /* B109: the pass runs for the LUT, the soft focus or both; [6] bits 24-31 = soft state. */
     u32 use_lut = s->lut_mode && s->lut_ready && s->lut_mem;

@@ -23,6 +23,7 @@ typedef struct {
 #ifdef BOOT_ANIM
     u32 boot_anim;                                                        /* B25: boot animation state pointer */
 #endif
+    u32 fd[100];
 } overlay_state;
 
 Z5_IMAGE(custom_disp_image) static overlay_state *overlay_data(void)
@@ -38,8 +39,8 @@ Z5_IMAGE(custom_disp_image) static u32 overlay_mask_reason(void)
      * the checked shooting snapshot before the shared scheduler was added. */
     if ((!disp_output() && !Z5_CUSTOM_DISP_SHOOTING_PAGE()) || (Z5_CUSTOM_DISP_PRIMARY_DISPLAY != 1u && Z5_CUSTOM_DISP_PRIMARY_DISPLAY != 4u) ||
         Z5_PROBE_SELECTOR != 1u ||
-        s[0x40] || s[0x41] || s[0x196] ||
-        (s[0x197] != 0u && s[0x197] != 3u) ||
+        (s[0x40] && !disp_movie()) || s[0x41] || s[0x196] ||
+        (s[0x197] != 0u && s[0x197] != 3u && !disp_movie()) ||
         *(volatile const u32 *)(s + 0x2e8) > 1u ||
         *(volatile const u32 *)(s + 0x2f4) ||
         *(volatile const u16 *)(s + 0x358) > 2u) return 2u;

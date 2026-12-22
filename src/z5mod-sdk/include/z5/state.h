@@ -52,7 +52,7 @@ static inline int z5_anchor_valid(void)
 #define Z5_STATE_RESERVED 0x20u
 
 /* Total size of the block. Nothing is ever freed, so keep it modest. */
-#define Z5_STATE_SIZE  0x1000u
+#define Z5_STATE_SIZE  0x1010u /* D6 appends 16 bytes to the user object */
 
 /* Return the persistent block, allocating and zeroing it on first use.
  * Returns 0 when the heap is exhausted. */

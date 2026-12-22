@@ -5,6 +5,7 @@
 #endif
 typedef struct { u32 slot, id, callback; } b51_row;
 
+static u32 og32_fw(void);
 static void b51_set_back(u32 hdr, u32 back)
 {
     if (!hdr) return;
@@ -29,7 +30,7 @@ static u32 b51_build_page(cm_t *c, u32 *title, u32 first_map, const b51_row *ent
         layout = 0;
         for (u32 i = 0; i < 8u; ++i) {
             const u32 *candidate = (const u32 *)(th[1] + i * 0x10u);
-            if (candidate[0] == count) { layout = candidate; break; }
+            if (candidate[0] == count) { layout = candidate; if (count != 6u) break; }
         }
     }
     if (!layout || layout[0] != count) return 0u;
@@ -41,7 +42,7 @@ static u32 b51_build_page(cm_t *c, u32 *title, u32 first_map, const b51_row *ent
         u32 *r = rows + i * ROW_WORDS;
         copy_words(r, (const u32 *)SETUP_ROWS + (STOCK_ROWS - 1u) * ROW_WORDS, ROW_WORDS);
         r[0] = entries[i].slot;
-        r[4] = ENTRY_FLAGS | (c->hans ? F_UTF16 : F_ASCII);
+        r[4] = ENTRY_FLAGS | ((c->hans || CM_RUSSIAN || CM_JAPANESE) ? F_UTF16 : F_ASCII);
         r[6] = entries[i].id;
         maps[i] = build_map(first_map, entries[i].callback, STAY);
         if (!maps[i]) return 0u;
@@ -72,7 +73,7 @@ static u32 b51_build_scroll(cm_t *c, u32 *title, u32 first_map, const b51_row *e
         u32 *r = rows + i * ROW_WORDS;
         copy_words(r, (const u32 *)SETUP_ROWS + (STOCK_ROWS - 1u) * ROW_WORDS, ROW_WORDS);
         r[0] = entries[i].slot;
-        r[4] = ENTRY_FLAGS | (c->hans ? F_UTF16 : F_ASCII);
+        r[4] = ENTRY_FLAGS | ((c->hans || CM_RUSSIAN || CM_JAPANESE) ? F_UTF16 : F_ASCII);
         r[6] = entries[i].id;
         maps[i] = build_map(first_map, entries[i].callback, STAY);
         if (!maps[i]) return 0u;
@@ -129,6 +130,19 @@ static u32 install_b51_menu(cm_t *c, u32 *title, u32 first_map)
     s->b51_stamp_path[0] = (char)(c->date_stamp_drive & F5_DRIVE_MASK);
     copy_str(s->b82_hold_path, sizeof(s->b82_hold_path), "A:\\SHUTTER\\Z5HOLD.CFG");
     s->b82_hold_path[0] = (char)(c->date_stamp_drive & F5_DRIVE_MASK);
+    copy_str(s->j3_path, sizeof(s->j3_path), "A:\\SHUTTER\\Z5DIST.CFG");
+    s->j3_path[0]=s->b82_hold_path[0];
+    s->j3_on=b82_read_hold(s->j3_path)!=1u;
+    copy_u16(s->j3_text[0][0],28u,(const u16 *)u"Focus distance: Off");
+    copy_u16(s->j3_text[0][1],28u,(const u16 *)u"Focus distance: On");
+    copy_u16(s->j3_text[1][0],28u,(const u16 *)u"对焦距离：关");
+    copy_u16(s->j3_text[1][1],28u,(const u16 *)u"对焦距离：开");
+    copy_u16(s->j3_text[2][0],28u,(const u16 *)u"對焦距離：關");
+    copy_u16(s->j3_text[2][1],28u,(const u16 *)u"對焦距離：開");
+    copy_u16(s->j3_text[3][0],28u,(const u16 *)u"ピントキョリ: オフ");
+    copy_u16(s->j3_text[3][1],28u,(const u16 *)u"ピントキョリ: オン");
+    copy_u16(s->j3_text[4][0],28u,(const u16 *)u"Дист. фокуса: Выкл.");
+    copy_u16(s->j3_text[4][1],28u,(const u16 *)u"Дист. фокуса: Вкл.");
     copy_str(s->f5_skin_path, sizeof(s->f5_skin_path), "A:\\SHUTTER\\Z5SKIN.CFG");
     s->f5_skin_path[0] = (char)(c->date_stamp_drive & F5_DRIVE_MASK);
 #ifdef IMAGE_FX_MENU
@@ -171,11 +185,11 @@ static u32 install_b51_menu(cm_t *c, u32 *title, u32 first_map)
             u32 last = st[(LUT_IMG_COUNT - 1u) * 5u + 4u], next = st[LUT_IMG_COUNT * 5u + 4u];
             if (*g == LUT_IMG_STOCK && st[(LUT_IMG_COUNT - 1u) * 5u] == 0x100u && last >= 0x10020000u &&
                 last < 0x12200000u && *(const u32 *)last == 0x474E5089u && !(next >= 0x10020000u && next < 0x12200000u)) {
-                u32 *t = (u32 *)FW(alloc_fn, FW_ALLOC)((LUT_IMG_COUNT + LUT_SLOTS + IMENU_EXTRA_PICS + 1u) * 20u, 0);
+                u32 *t = (u32 *)FW(alloc_fn, FW_ALLOC)(0x1706u * 20u, 0);
                 u32 th = (u32)FW(alloc_fn, FW_ALLOC)(LUT_SLOTS * LUT_THUMB_MAX, 0);
                 if (t && th) {
                     for (u32 i = 0; i < LUT_IMG_COUNT * 5u; ++i) t[i] = st[i];
-                    for (u32 i = 0; i < LUT_SLOTS + IMENU_EXTRA_PICS + 1u; ++i) {
+                    for (u32 i = 0; i < 0x1706u - LUT_IMG_COUNT; ++i) {
                         u32 *e = t + (LUT_IMG_COUNT + i) * 5u;
                         e[0] = st[0]; e[1] = 0u; e[2] = 0u; e[3] = 0u; e[4] = 0u;
                     }
@@ -237,6 +251,8 @@ static u32 install_b51_menu(cm_t *c, u32 *title, u32 first_map)
         B51_ROW(SLOT_B_ENTRY, ID_B_ENTRY, bat_entry_ok)
 #ifdef B82_HOLD
         , B51_ROW(B82_HOLD_SLOT, B51_FIRST_ID + B82_HOLD_KEY, b82_hold_toggle)
+        , B51_ROW(B51_CHOICE_SLOT + 2u, 0x2F7Du, j3_toggle)
+        , B51_ROW(298u,0x2F7Eu,j13_cb11)
 #endif
     };
     const b51_row film[] = {
@@ -303,9 +319,246 @@ static u32 install_b51_menu(cm_t *c, u32 *title, u32 first_map)
     const b51_row gfx_c[] = { B51_ROW(A44_LEVEL_SLOT, 0x2FB7u, gfx_level), B51_ROW(A47_SWITCH_SLOT, 0x2FB8u, gfx_nef) };
 #endif
 #undef B51_CHOICE
+    s->j13=z5_alloc(sizeof(j13_state),0);
+    if(!s->j13)return 0u;
+    j13_state *j=s->j13;
+    zero_words((u32 *)j,sizeof(*j)/4u);
+    copy_u16(j->text[0][0],25u,(const u16 *)u"Lens calibration");
+    copy_u16(j->text[1][0],25u,(const u16 *)u"镜头标定");
+    copy_u16(j->text[2][0],25u,(const u16 *)u"レンズホセイ");
+    copy_u16(j->text[3][0],25u,(const u16 *)u"Калибровка");
+    copy_u16(j->hant[0],25u,(const u16 *)u"鏡頭標定");
+    copy_u16(j->text[0][2],25u,(const u16 *)u"No lens name");
+    copy_u16(j->text[1][2],25u,(const u16 *)u"读不到镜头名称");
+    copy_u16(j->text[2][2],25u,(const u16 *)u"レンズメイナシ");
+    copy_u16(j->text[3][2],25u,(const u16 *)u"Нет имени линзы");
+    copy_u16(j->hant[2],25u,(const u16 *)u"讀不到鏡頭名稱");
+    copy_u16(j->text[0][3],25u,(const u16 *)u"Now  ");
+    copy_u16(j->text[1][3],25u,(const u16 *)u"当前  ");
+    copy_u16(j->text[2][3],25u,(const u16 *)u"ゲンザイ  ");
+    copy_u16(j->text[3][3],25u,(const u16 *)u"Сейчас  ");
+    copy_u16(j->hant[3],25u,(const u16 *)u"目前  ");
+    copy_u16(j->text[0][4],25u,(const u16 *)u"  calibrated");
+    copy_u16(j->text[1][4],25u,(const u16 *)u"  已标定");
+    copy_u16(j->text[2][4],25u,(const u16 *)u"  トウロクズミ");
+    copy_u16(j->text[3][4],25u,(const u16 *)u"  есть");
+    copy_u16(j->hant[4],25u,(const u16 *)u"  已標定");
+    copy_u16(j->text[0][5],25u,(const u16 *)u"  estimated");
+    copy_u16(j->text[1][5],25u,(const u16 *)u"  可推算");
+    copy_u16(j->text[2][5],25u,(const u16 *)u"  スイテイ");
+    copy_u16(j->text[3][5],25u,(const u16 *)u"  расчёт");
+    copy_u16(j->hant[5],25u,(const u16 *)u"  可計算");
+    copy_u16(j->text[0][6],25u,(const u16 *)u"  not calibrated");
+    copy_u16(j->text[1][6],25u,(const u16 *)u"  未标定");
+    copy_u16(j->text[2][6],25u,(const u16 *)u"  ミトウロク");
+    copy_u16(j->text[3][6],25u,(const u16 *)u"  нет");
+    copy_u16(j->hant[6],25u,(const u16 *)u"  未標定");
+    copy_u16(j->text[0][7],25u,(const u16 *)u"Start calibration");
+    copy_u16(j->text[1][7],25u,(const u16 *)u"开始标定");
+    copy_u16(j->text[2][7],25u,(const u16 *)u"トウロクカイシ");
+    copy_u16(j->text[3][7],25u,(const u16 *)u"Начать");
+    copy_u16(j->hant[7],25u,(const u16 *)u"開始標定");
+    copy_u16(j->text[0][8],25u,(const u16 *)u"Calibrate again");
+    copy_u16(j->text[1][8],25u,(const u16 *)u"重新标定");
+    copy_u16(j->text[2][8],25u,(const u16 *)u"サイトウロク");
+    copy_u16(j->text[3][8],25u,(const u16 *)u"Повторить");
+    copy_u16(j->hant[8],25u,(const u16 *)u"重新標定");
+    copy_u16(j->text[0][9],25u,(const u16 *)u"Use calibration  On");
+    copy_u16(j->text[1][9],25u,(const u16 *)u"使用标定  开");
+    copy_u16(j->text[2][9],25u,(const u16 *)u"ホセイ: オン");
+    copy_u16(j->text[3][9],25u,(const u16 *)u"Калибровка: Вкл.");
+    copy_u16(j->hant[9],25u,(const u16 *)u"使用標定  開");
+    copy_u16(j->text[0][10],25u,(const u16 *)u"Use calibration  Off");
+    copy_u16(j->text[1][10],25u,(const u16 *)u"使用标定  关");
+    copy_u16(j->text[2][10],25u,(const u16 *)u"ホセイ: オフ");
+    copy_u16(j->text[3][10],25u,(const u16 *)u"Калибровка: Выкл.");
+    copy_u16(j->hant[10],25u,(const u16 *)u"使用標定  關");
+    copy_u16(j->text[0][11],25u,(const u16 *)u"Focal lengths  ");
+    copy_u16(j->text[1][11],25u,(const u16 *)u"已标定焦段  ");
+    copy_u16(j->text[2][11],25u,(const u16 *)u"トウロクショウテン  ");
+    copy_u16(j->text[3][11],25u,(const u16 *)u"Фокусные  ");
+    copy_u16(j->hant[11],25u,(const u16 *)u"已標定焦段  ");
+    copy_u16(j->text[0][12],25u,(const u16 *)u"Saved lenses  ");
+    copy_u16(j->text[1][12],25u,(const u16 *)u"已保存镜头  ");
+    copy_u16(j->text[2][12],25u,(const u16 *)u"トウロクレンズ  ");
+    copy_u16(j->text[3][12],25u,(const u16 *)u"Объективы  ");
+    copy_u16(j->hant[12],25u,(const u16 *)u"已儲存鏡頭  ");
+    copy_u16(j->text[0][13],25u,(const u16 *)u"Cancel");
+    copy_u16(j->text[1][13],25u,(const u16 *)u"取消");
+    copy_u16(j->text[2][13],25u,(const u16 *)u"キャンセル");
+    copy_u16(j->text[3][13],25u,(const u16 *)u"Отмена");
+    copy_u16(j->hant[13],25u,(const u16 *)u"取消");
+    copy_u16(j->text[0][14],25u,(const u16 *)u"Confirm delete");
+    copy_u16(j->text[1][14],25u,(const u16 *)u"确认删除");
+    copy_u16(j->text[2][14],25u,(const u16 *)u"サクジョスル");
+    copy_u16(j->text[3][14],25u,(const u16 *)u"Удалить");
+    copy_u16(j->hant[14],25u,(const u16 *)u"確認刪除");
+    copy_u16(j->text[0][15],25u,(const u16 *)u"Use for this lens");
+    copy_u16(j->text[1][15],25u,(const u16 *)u"用于当前镜头");
+    copy_u16(j->text[2][15],25u,(const u16 *)u"コノレンズニツカウ");
+    copy_u16(j->text[3][15],25u,(const u16 *)u"Для этой линзы");
+    copy_u16(j->hant[15],25u,(const u16 *)u"用於目前鏡頭");
+    copy_u16(j->text[0][16],25u,(const u16 *)u"Delete this lens");
+    copy_u16(j->text[1][16],25u,(const u16 *)u"删除这支镜头的标定");
+    copy_u16(j->text[2][16],25u,(const u16 *)u"レンズヲサクジョ");
+    copy_u16(j->text[3][16],25u,(const u16 *)u"Удалить линзу");
+    copy_u16(j->hant[16],25u,(const u16 *)u"刪除此鏡頭標定");
+    copy_u16(j->text[0][17],25u,(const u16 *)u"Finish and save  ");
+    copy_u16(j->text[1][17],25u,(const u16 *)u"完成并保存  已记录 ");
+    copy_u16(j->text[2][17],25u,(const u16 *)u"ホゾンシテオワル  ");
+    copy_u16(j->text[3][17],25u,(const u16 *)u"Сохранить  ");
+    copy_u16(j->hant[17],25u,(const u16 *)u"完成並儲存  已記錄 ");
+    copy_u16(j->text[0][18],25u,(const u16 *)u"Keep turning");
+    copy_u16(j->text[1][18],25u,(const u16 *)u"继续转环");
+    copy_u16(j->text[2][18],25u,(const u16 *)u"ツヅケル");
+    copy_u16(j->text[3][18],25u,(const u16 *)u"Продолжить");
+    copy_u16(j->hant[18],25u,(const u16 *)u"繼續轉環");
+    copy_u16(j->text[0][19],25u,(const u16 *)u"Discard");
+    copy_u16(j->text[1][19],25u,(const u16 *)u"放弃本次");
+    copy_u16(j->text[2][19],25u,(const u16 *)u"ハキ");
+    copy_u16(j->text[3][19],25u,(const u16 *)u"Отменить");
+    copy_u16(j->hant[19],25u,(const u16 *)u"放棄本次");
+    copy_u16(j->text[0][20],25u,(const u16 *)u"Empty");
+    copy_u16(j->text[1][20],25u,(const u16 *)u"空");
+    copy_u16(j->text[2][20],25u,(const u16 *)u"アキ");
+    copy_u16(j->text[3][20],25u,(const u16 *)u"Пусто");
+    copy_u16(j->hant[20],25u,(const u16 *)u"空");
+    copy_u16(j->text[0][21],25u,(const u16 *)u"Delete ");
+    copy_u16(j->text[1][21],25u,(const u16 *)u"删除 ");
+    copy_u16(j->text[2][21],25u,(const u16 *)u"サクジョ ");
+    copy_u16(j->text[3][21],25u,(const u16 *)u"Удалить ");
+    copy_u16(j->hant[21],25u,(const u16 *)u"刪除 ");
+    copy_u16(j->text[0][22],25u,(const u16 *)u"Exit  turn near-far-near");
+    copy_u16(j->text[1][22],25u,(const u16 *)u"退出菜单 从近到远再转回");
+    copy_u16(j->text[2][22],25u,(const u16 *)u"キンキョリ-エンキョリ-キンキョリ");
+    copy_u16(j->text[3][22],25u,(const u16 *)u"Близко-далеко-близко");
+    copy_u16(j->hant[22],25u,(const u16 *)u"退出選單 從近到遠再轉回");
+    copy_u16(j->text[0][23],25u,(const u16 *)u"Turn near-far-near again");
+    copy_u16(j->text[1][23],25u,(const u16 *)u"不够完整 请再来回转一次");
+    copy_u16(j->text[2][23],25u,(const u16 *)u"モウイチド オウフク");
+    copy_u16(j->text[3][23],25u,(const u16 *)u"Ещё раз туда-обратно");
+    copy_u16(j->hant[23],25u,(const u16 *)u"不夠完整 請再來回轉一次");
+    copy_u16(j->text[0][24],25u,(const u16 *)u"Zoom or AF mode changed");
+    copy_u16(j->text[1][24],25u,(const u16 *)u"焦段或对焦模式变了 请重来");
+    copy_u16(j->text[2][24],25u,(const u16 *)u"ズームカMFガカワリマシタ");
+    copy_u16(j->text[3][24],25u,(const u16 *)u"Зум или MF изменён");
+    copy_u16(j->hant[24],25u,(const u16 *)u"焦段或對焦模式變了 請重來");
+    copy_u16(j->text[0][25],25u,(const u16 *)u"Set the lens to MF");
+    copy_u16(j->text[1][25],25u,(const u16 *)u"请先切到手动对焦");
+    copy_u16(j->text[2][25],25u,(const u16 *)u"MFニシテクダサイ");
+    copy_u16(j->text[3][25],25u,(const u16 *)u"Включите MF");
+    copy_u16(j->hant[25],25u,(const u16 *)u"請先切換到手動對焦");
+    copy_u16(j->text[0][26],25u,(const u16 *)u"Turn on focus distance");
+    copy_u16(j->text[1][26],25u,(const u16 *)u"请先打开对焦距离显示");
+    copy_u16(j->text[2][26],25u,(const u16 *)u"キョリヒョウジヲオンニ");
+    copy_u16(j->text[3][26],25u,(const u16 *)u"Включите дистанцию");
+    copy_u16(j->hant[26],25u,(const u16 *)u"請先開啟對焦距離顯示");
+    copy_u16(j->text[0][27],25u,(const u16 *)u"4 stored  delete one");
+    copy_u16(j->text[1][27],25u,(const u16 *)u"已满四个焦段 请先删一个");
+    copy_u16(j->text[2][27],25u,(const u16 *)u"4ケンマデ 1ケンサクジョ");
+    copy_u16(j->text[3][27],25u,(const u16 *)u"Уже 4  удалите одно");
+    copy_u16(j->hant[27],25u,(const u16 *)u"已滿四個焦段 請先刪一個");
+    copy_u16(j->text[0][28],25u,(const u16 *)u"10 stored  delete one");
+    copy_u16(j->text[1][28],25u,(const u16 *)u"已满十支镜头 请先删一支");
+    copy_u16(j->text[2][28],25u,(const u16 *)u"10ケンマデ 1ケンサクジョ");
+    copy_u16(j->text[3][28],25u,(const u16 *)u"Уже 10  удалите одну");
+    copy_u16(j->hant[28],25u,(const u16 *)u"已滿10支鏡頭 請先刪一支");
+    copy_u16(j->text[0][29],25u,(const u16 *)u"Saved and in use");
+    copy_u16(j->text[1][29],25u,(const u16 *)u"已保存并启用");
+    copy_u16(j->text[2][29],25u,(const u16 *)u"ホゾンシテシヨウチュウ");
+    copy_u16(j->text[3][29],25u,(const u16 *)u"Сохранено");
+    copy_u16(j->hant[29],25u,(const u16 *)u"已儲存並啟用");
+    copy_u16(j->text[0][30],25u,(const u16 *)u"Deleted");
+    copy_u16(j->text[1][30],25u,(const u16 *)u"已删除");
+    copy_u16(j->text[2][30],25u,(const u16 *)u"サクジョシマシタ");
+    copy_u16(j->text[3][30],25u,(const u16 *)u"Удалено");
+    copy_u16(j->hant[30],25u,(const u16 *)u"已刪除");
+    copy_u16(j->text[0][31],25u,(const u16 *)u"Calibrate first");
+    copy_u16(j->text[1][31],25u,(const u16 *)u"请先标定");
+    copy_u16(j->text[2][31],25u,(const u16 *)u"サキニトウロク");
+    copy_u16(j->text[3][31],25u,(const u16 *)u"Сначала калибровка");
+    copy_u16(j->hant[31],25u,(const u16 *)u"請先標定");
+    copy_u16(j->text[0][32],25u,(const u16 *)u"Lens changed  retry");
+    copy_u16(j->text[1][32],25u,(const u16 *)u"镜头换了 请重新标定");
+    copy_u16(j->text[2][32],25u,(const u16 *)u"レンズコウカン サイトウロク");
+    copy_u16(j->text[3][32],25u,(const u16 *)u"Линза сменилась");
+    copy_u16(j->hant[32],25u,(const u16 *)u"鏡頭換了 請重新標定");
+    copy_u16(j->text[0][33],25u,(const u16 *)u"Save failed");
+    copy_u16(j->text[1][33],25u,(const u16 *)u"保存失败");
+    copy_u16(j->text[2][33],25u,(const u16 *)u"ホゾンシッパイ");
+    copy_u16(j->text[3][33],25u,(const u16 *)u"Ошибка записи");
+    copy_u16(j->hant[33],25u,(const u16 *)u"儲存失敗");
+    copy_u16(j->text[0][34],25u,(const u16 *)u"Calibrating  ");
+    copy_u16(j->text[1][34],25u,(const u16 *)u"标定中  ");
+    copy_u16(j->text[2][34],25u,(const u16 *)u"トウロクチュウ  ");
+    copy_u16(j->text[3][34],25u,(const u16 *)u"Запись  ");
+    copy_u16(j->hant[34],25u,(const u16 *)u"標定中  ");
+    copy_u16(j->text[0][44],25u,(const u16 *)u"E1 Check slot file");
+    copy_u16(j->text[1][44],25u,(const u16 *)u"E1 检查档案文件");
+    copy_u16(j->text[2][44],25u,(const u16 *)u"E1 ファイルカクニン");
+    copy_u16(j->text[3][44],25u,(const u16 *)u"E1 Проверьте файл");
+    copy_u16(j->hant[44],25u,(const u16 *)u"E1 檢查檔案");
+    copy_u16(j->text[0][45],25u,(const u16 *)u"E2 Size or seek");
+    copy_u16(j->text[1][45],25u,(const u16 *)u"E2 文件大小或定位错误");
+    copy_u16(j->text[2][45],25u,(const u16 *)u"E2 サイズカイチエラー");
+    copy_u16(j->text[3][45],25u,(const u16 *)u"E2 Размер или позиция");
+    copy_u16(j->hant[45],25u,(const u16 *)u"E2 檔案大小錯誤");
+    copy_u16(j->text[0][46],25u,(const u16 *)u"E3 Short write");
+    copy_u16(j->text[1][46],25u,(const u16 *)u"E3 写入不完整");
+    copy_u16(j->text[2][46],25u,(const u16 *)u"E3 カキコミフソク");
+    copy_u16(j->text[3][46],25u,(const u16 *)u"E3 Ошибка записи");
+    copy_u16(j->hant[46],25u,(const u16 *)u"E3 寫入不完整");
+    copy_u16(j->text[0][47],25u,(const u16 *)u"E4 Verify failed");
+    copy_u16(j->text[1][47],25u,(const u16 *)u"E4 回读校验失败");
+    copy_u16(j->text[2][47],25u,(const u16 *)u"E4 カクニンシッパイ");
+    copy_u16(j->text[3][47],25u,(const u16 *)u"E4 Ошибка проверки");
+    copy_u16(j->hant[47],25u,(const u16 *)u"E4 回讀檢查失敗");
+    copy_u16(j->text[0][52],25u,(const u16 *)u"No memory");
+    copy_u16(j->text[1][52],25u,(const u16 *)u"内存不足");
+    copy_u16(j->text[2][52],25u,(const u16 *)u"メモリブソク");
+    copy_u16(j->text[3][52],25u,(const u16 *)u"Нет памяти");
+    copy_u16(j->hant[52],25u,(const u16 *)u"記憶體不足");
+    copy_u16(j->text[0][53],25u,(const u16 *)u"No usable map");
+    copy_u16(j->text[1][53],25u,(const u16 *)u"没有可用的标定");
+    copy_u16(j->text[2][53],25u,(const u16 *)u"ツカエルキロクナシ");
+    copy_u16(j->text[3][53],25u,(const u16 *)u"Нет годной карты");
+    copy_u16(j->hant[53],25u,(const u16 *)u"沒有可用的標定");
+    copy_u16(j->text[0][54],25u,(const u16 *)u"Mount this lens first");
+    copy_u16(j->text[1][54],25u,(const u16 *)u"请先装上这支镜头");
+    copy_u16(j->text[2][54],25u,(const u16 *)u"コノレンズヲソウチャク");
+    copy_u16(j->text[3][54],25u,(const u16 *)u"Установите объектив");
+    copy_u16(j->hant[54],25u,(const u16 *)u"請先裝上此鏡頭");
+    copy_u16(j->text[0][55],25u,(const u16 *)u"Lens name not readable");
+    copy_u16(j->text[1][55],25u,(const u16 *)u"读不到镜头名称");
+    copy_u16(j->text[2][55],25u,(const u16 *)u"レンズメイヲヨメマセン");
+    copy_u16(j->text[3][55],25u,(const u16 *)u"Имя линзы не читается");
+    copy_u16(j->hant[55],25u,(const u16 *)u"讀不到鏡頭名稱");
+    copy_str(j->path,32u,"A:\\Z5LENS\\Z5JL01.DAT");
+    j->path[0]=s->j3_path[0];
+    s->j16=z5_alloc(sizeof(j16_table),0);
+    if(s->j16){
+        zero_words((u32 *)s->j16,sizeof(j16_table)/4u);
+        j16_boot(j,s->j16);
+    }
+    const b51_row jp0[]={B51_ROW(272u,11824u,j13_cb0),B51_ROW(273u,11825u,j13_cb1),B51_ROW(274u,11826u,j13_cb2),B51_ROW(275u,11827u,j13_cb3),B51_ROW(276u,11828u,j13_cb4),B51_ROW(277u,11829u,j13_cb5)};
+    j->page[0]=b51_build_page(c,title,first_map,jp0,6u,img_addr(c,b51_display));
+    if(!j->page[0])return 0u;
+    const b51_row jp1[]={B51_ROW(272u,11834u,j13_cb0),B51_ROW(273u,11835u,j13_cb1),B51_ROW(274u,11836u,j13_cb2),B51_ROW(275u,11837u,j13_cb3)};
+    j->page[1]=b51_build_scroll(c,title,first_map,jp1,4u,8u,img_addr(c,j13_cb10));
+    if(!j->page[1])return 0u;
+    const b51_row jp2[]={B51_ROW(272u,11844u,j13_cb0),B51_ROW(273u,11845u,j13_cb1),B51_ROW(274u,11846u,j13_cb2),B51_ROW(275u,11847u,j13_cb3),B51_ROW(276u,11848u,j13_cb4),B51_ROW(277u,11849u,j13_cb5),B51_ROW(278u,11850u,j13_cb6),B51_ROW(279u,11851u,j13_cb7),B51_ROW(280u,11852u,j13_cb8),B51_ROW(281u,11853u,j13_cb9)};
+    j->page[2]=b51_build_scroll(c,title,first_map,jp2,10u,8u,img_addr(c,j13_cb10));
+    if(!j->page[2])return 0u;
+    const b51_row jp3[]={B51_ROW(272u,11854u,j13_cb0),B51_ROW(273u,11855u,j13_cb1)};
+    j->page[3]=b51_build_page(c,title,first_map,jp3,2u,img_addr(c,j13_cb10));
+    if(!j->page[3])return 0u;
+    const b51_row jp4[]={B51_ROW(272u,11864u,j13_cb0),B51_ROW(273u,11865u,j13_cb1),B51_ROW(274u,11866u,j13_cb2)};
+    j->page[4]=b51_build_scroll(c,title,first_map,jp4,3u,8u,img_addr(c,j13_cb10));
+    if(!j->page[4])return 0u;
 #undef B51_NEW
 #undef B51_ROW
 #define B51_BUILD(rows, back) b51_build_page(c, title, first_map, rows, sizeof(rows) / sizeof(*rows), back)
+    _Static_assert(LUT_IMG_COUNT + LUT_SLOTS + IMENU_EXTRA_PICS + 25u <= 0x1700u, "D32 picture numbers");
     u32 home = img_addr(c, b51_back_root);
     u32 headers[6];
     headers[B51_PORTRAIT] = B51_BUILD(portrait, home);

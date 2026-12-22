@@ -415,6 +415,12 @@ IMG_FN static void bulb_step(cm_t *c)
  * Right or OK adds one, left takes one (wraps 0..9 h, 0..59 min / s). Start arms the run BT_DELAY_MS later
  * (time to leave the menu with a half press); pressed again it cancels (before the start) or ends now.
  * Only in Bulb (0x020E = 2); otherwise the row says so. Labels always Simplified Chinese (AGENTS.md rule 8). */
+#define PHOTO_HDR      0xC1876878u
+#define PHOTO_ROWS     0x114EE2E8u
+#define PHOTO_DISP     0x1153DD90u
+#define PHOTO_COUNT    0x00080022u
+#define PHOTO_STOCK    34u
+
 #define BT_SLOT_ENTRY  257u             /* photo shooting menu row "B门定时：h:mm:ss" */
 #define BT_SLOT_ROW    258u             /* 258..263: start, hours, minutes, seconds, shots, interval (A55) */
 #define BT_ROWS        6u
@@ -460,7 +466,7 @@ IMG_FN static void bt_name(u16 *b, u32 *n)      /* B门定时 */
 IMG_FN static void bt_set(u16 *b, u32 n, u32 slot)
 {
     b[n] = 0;
-    FW(set_fn, UTF16_SET)(b, slot, HANS_STYLE);
+    d7_menu_set(b, slot, HANS_STYLE);
     *(volatile u8 *)RUNTIME_STYLE = HANS_FONT;
 }
 
@@ -481,7 +487,7 @@ IMG_FN static void bt_time_en(cm_t *c, char *b, u32 *n)
 IMG_FN static void bt_set_en(char *b, u32 n, u32 slot)
 {
     b[n] = 0;
-    FW(set_fn, ASCII_SET)(b, slot, 0u);
+    d2_ascii_set(b, slot, 0u);
 }
 
 /* A55: decimal (no division helper in the module) into a UTF-16 (hb) or ASCII (eb) buffer. */
@@ -531,7 +537,7 @@ IMG_FN static void bt_times(cm_t *c, u16 *hb, char *eb, u32 *n)
 
 IMG_FN static void bt_kind(cm_t *c)
 {
-    u32 kind = c->hans ? F_UTF16 : F_ASCII;
+    u32 kind = (c->hans || CM_RUSSIAN || CM_JAPANESE) ? F_UTF16 : F_ASCII;
     if (BTP(c)->entry_row) {
         volatile u32 *r = (volatile u32 *)BTP(c)->entry_row;
         r[4] = (r[4] & ~(F_ASCII | F_UTF16)) | kind;
@@ -546,14 +552,25 @@ IMG_FN static void bt_kind(cm_t *c)
     }
 }
 
+IMG_FN static void bt_entry_caption(cm_t *c)
+{
+    u32 n=0;
+    if (CM_HANS) {
+        u16 b[24];
+        bt_name(b,&n); hz_put(b,&n,0xFF1Au); bt_time(c,b,&n); bt_times(c,b,0,&n);
+        bt_set(b,n,BT_SLOT_ENTRY);
+    } else {
+        char b[40];
+        en_w(b,&n,0x656D6954u); en_w(b,&n,0x75422064u); en_w(b,&n,0x203A626Cu);
+        bt_time_en(c,b,&n); bt_times(c,0,b,&n);
+        bt_set_en(b,n,BT_SLOT_ENTRY);
+    }
+}
+
 IMG_FN static void bt_labels_en(cm_t *c)
 {
     char b[40];
     u32 n = 0, ph = BTP(c)->q[1] == 5u ? 2u : BTP(c)->q[1];   /* C116: 5 = task busy, shown as running */
-    en_w(b, &n, 0x656D6954u); en_w(b, &n, 0x75422064u); en_w(b, &n, 0x203A626Cu); bt_time_en(c, b, &n);
-    bt_times(c, 0, b, &n);
-    bt_set_en(b, n, BT_SLOT_ENTRY);                                   /* "Timed Bulb: h:mm:ss x10" */
-    n = 0;
     if (ph == 4u || (ph == 1u && BTP(c)->done)) {                      /* A55: "Interval 3/10 (OK ends)" */
         en_w(b, &n, 0x65746E49u); en_w(b, &n, 0x6C617672u); bt_prog(c, 0, b, &n, BTP(c)->done);
         en_w(b, &n, 0x4B4F2820u); en_w(b, &n, 0x646E6520u); en_w(b, &n, 0x00002973u);
@@ -589,12 +606,10 @@ IMG_FN static void bt_labels(cm_t *c)
 {
     c->hans = CM_HANS;                         /* the photo menu does not pass through refresh_labels */
     bt_kind(c);
+    bt_entry_caption(c);
     if (!c->hans) { bt_labels_en(c); return; }
     u16 b[24];
     u32 n = 0, ph = BTP(c)->q[1] == 5u ? 2u : BTP(c)->q[1];   /* C116: 5 = task busy, shown as running */
-    bt_name(b, &n); hz_put(b, &n, 0xFF1Au); bt_time(c, b, &n); bt_times(c, b, 0, &n);
-    bt_set(b, n, BT_SLOT_ENTRY);
-    n = 0;
     if (ph == 4u || (ph == 1u && BTP(c)->done)) {   /* A55: 间隔中 3/10（OK结束） */
         hz_put(b, &n, 0x95F4u); hz_put(b, &n, 0x9694u); hz_put(b, &n, 0x4E2Du); bt_prog(c, b, 0, &n, BTP(c)->done);
         hz_put(b, &n, 0xFF08u); hz_put(b, &n, 'O'); hz_put(b, &n, 'K'); hz_put(b, &n, 0x7ED3u); hz_put(b, &n, 0x675Fu);
@@ -634,7 +649,7 @@ IMG_FN static void bt_show(cm_t *c, u32 refresh)
     u16 b[8];
     u32 n = 0;
     bt_labels(c);                              /* also takes the camera language into c->hans */
-    if (c->title) ((volatile u32 *)c->title)[1] = c->hans ? 3u : 2u;   /* shared title widget's text kind */
+    if (c->title) ((volatile u32 *)c->title)[1] = (c->hans || CM_RUSSIAN || CM_JAPANESE) ? 3u : 2u;   /* shared title widget's text kind */
     if (c->hans) {
         bt_name(b, &n);
         bt_set(b, n, SLOT_TITLE_V);
@@ -744,7 +759,11 @@ IMG_FN static u32 bt_start_ok(u32 a0, u32 a1, u32 a2, u32 a3)
 #ifdef LV_PCKICK
 IMG_FN static void lut_lv_kick(cm_t *c);
 #endif
+#ifdef LUT3D
+IMG_FN static void lut_defer_tick_d9(cm_t *c);
+#endif
 
+IMG_FN static void og33_anim_tick(cm_t *c);
 IMG_FN static void burst_task(u32 unused)
 {
     (void)unused;
@@ -759,11 +778,16 @@ IMG_FN static void burst_task(u32 unused)
 #ifdef LIVE_PHOTO
         if (c) lp_watch(c);
 #endif
+        if (c) og10_watch(c);
+        if (c && c->phase == PH_DONE) og33_anim_tick(c);
 #ifdef PXS_CAPTURE
         if (c) pxs_watch(c);
 #endif
 #ifdef LV_PCKICK
         if (c && c->phase == PH_DONE) lut_lv_kick(c);
+#endif
+#ifdef LUT3D
+        if (c && c->phase == PH_DONE) lut_defer_tick_d9(c);
 #endif
 #if defined(ASYNC_CLIP_LOAD) && defined(BULB_MENU)
         if (c && BTP(c) && BTP(c)->clip_pending && c->phase == PH_DONE && c->burst_tick >= 4u) {
@@ -817,13 +841,14 @@ IMG_FN static void burst_label(cm_t *c)                         /* setup row */
     u32 n = 0;
     if (c->burst_row) {
         volatile u32 *r = (volatile u32 *)c->burst_row;
-        r[4] = (r[4] & ~(F_ASCII | F_UTF16)) | (c->hans ? F_UTF16 : F_ASCII);
+        r[4] = (r[4] & ~(F_ASCII | F_UTF16)) | ((CM_HANS || CM_RUSSIAN || CM_JAPANESE) ? F_UTF16 : F_ASCII);
     }
-    if (c->hans) {
+    if (d6_top_caption(BURST_SLOT_ENTRY,1u)) return;
+    if (CM_HANS) {
         u16 b[6];
         burst_put_name(b, &n);
         b[n] = 0;
-        FW(set_fn, UTF16_SET)(b, BURST_SLOT_ENTRY, HANS_STYLE);
+        d7_menu_set(b, BURST_SLOT_ENTRY, HANS_STYLE);
         *(volatile u8 *)RUNTIME_STYLE = HANS_FONT;
     } else {
         char b[16];
@@ -831,7 +856,7 @@ IMG_FN static void burst_label(cm_t *c)                         /* setup row */
         en_put(b, &n, ' '); en_put(b, &n, 's'); en_put(b, &n, 'p'); en_put(b, &n, 'e'); en_put(b, &n, 'e');
         en_put(b, &n, 'd'); en_put(b, &n, '-'); en_put(b, &n, 'u'); en_put(b, &n, 'p');
         b[n] = 0;
-        FW(set_fn, ASCII_SET)(b, BURST_SLOT_ENTRY, 0u);
+        d2_ascii_set(b, BURST_SLOT_ENTRY, 0u);
     }
 }
 
@@ -846,7 +871,7 @@ IMG_FN static void burst_row_label(cm_t *c, u32 silent)
         hz_put(b, &n, 0x5FEBu); hz_put(b, &n, 0x95E8u); hz_put(b, &n, 0x63D0u); hz_put(b, &n, 0x901Fu);
         hz_put(b, &n, 0xFF1Au); hz_put(b, &n, on ? 0x5F00u : 0x5173u);
         b[n] = 0;
-        FW(set_fn, UTF16_SET)(b, slot, HANS_STYLE);
+        d7_menu_set(b, slot, HANS_STYLE);
         *(volatile u8 *)RUNTIME_STYLE = HANS_FONT;
     } else {
         char b[20];
@@ -858,11 +883,11 @@ IMG_FN static void burst_row_label(cm_t *c, u32 silent)
         if (on) { en_put(b, &n, 'O'); en_put(b, &n, 'n'); }
         else { en_put(b, &n, 'O'); en_put(b, &n, 'f'); en_put(b, &n, 'f'); }
         b[n] = 0;
-        FW(set_fn, ASCII_SET)(b, slot, 0u);
+        d2_ascii_set(b, slot, 0u);
     }
     if (c->burst_rows) {
         volatile u32 *r = (volatile u32 *)(c->burst_rows + (silent ? ROW_SIZE : 0u));
-        r[4] = (r[4] & ~(F_ASCII | F_UTF16)) | (c->hans ? F_UTF16 : F_ASCII);
+        r[4] = (r[4] & ~(F_ASCII | F_UTF16)) | ((c->hans || CM_RUSSIAN || CM_JAPANESE) ? F_UTF16 : F_ASCII);
     }
 }
 
@@ -883,16 +908,17 @@ IMG_FN static u32 burst_entry_ok(u32 a0, u32 a1, u32 a2, u32 a3)
         u32 n = 0;
         burst_put_name(b, &n);
         b[n] = 0;
-        FW(set_fn, UTF16_SET)(b, SLOT_TITLE_V, HANS_STYLE);
+        d7_menu_set(b, SLOT_TITLE_V, HANS_STYLE);
         *(volatile u8 *)RUNTIME_STYLE = HANS_FONT;
     } else {
         char b[16];
         u32 n = 0;
         en_put(b, &n, 'B'); en_put(b, &n, 'u'); en_put(b, &n, 'r'); en_put(b, &n, 's'); en_put(b, &n, 't');
         b[n] = 0;
-        FW(set_fn, ASCII_SET)(b, SLOT_TITLE_V, 0u);
+        d2_ascii_set(b, SLOT_TITLE_V, 0u);
     }
     c->title_slot = SLOT_TITLE_V;
+    d8_page(c,c->burst_hdr);
     ((volatile u32 *)PAGE0)[10] = c->burst_hdr;
     FW(page_fn, OPEN_PAGE)(2u, OWN_INDEX);
     return 0;

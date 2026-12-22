@@ -7,7 +7,7 @@
 /* Retained callback void(bank,surface,packet,dirty_rows): surface=0 prepares GPU cleanup before sync;
  * nonzero surface paints cached statistics into checked CPU pixels after sync. */
 /* custom_flags points to adjacent persistent { flags, control } words. */
-int custom_disp_init(void **owner, u32 before_level, u32 *hist_diagnostics, u32 *custom_flags);
+int custom_disp_init(void **owner, u32 before_level, u32 *hist_diagnostics, u32 *custom_flags, u32 *focal, u32 *zoom, u32 *portrait);
 u32 custom_disp_status(void *owner);
 u32 custom_disp_format(void *owner, char *text, u32 cap);
 #ifdef BOOT_ANIM

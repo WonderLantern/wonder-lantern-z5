@@ -22,15 +22,15 @@ IMG_FN static void a44_kind(cm_t *c, u32 hdr)
     u32 *rows = (u32 *)h[3], count = h[5] & 0xFFFFu;
     for (u32 i = 0; rows && i < count; ++i) {
         volatile u32 *r = (volatile u32 *)(rows + i * ROW_WORDS);
-        r[4] = (r[4] & ~(F_ASCII | F_UTF16)) | (c->hans ? F_UTF16 : F_ASCII);
+        r[4] = (r[4] & ~(F_ASCII | F_UTF16)) | ((c->hans || CM_RUSSIAN || CM_JAPANESE) ? F_UTF16 : F_ASCII);
     }
 }
 
 IMG_FN static void a44_set(cm_t *c, u16 *hz, u32 nh, char *en, u32 ne, u32 slot)
 {
     hz[nh] = 0; en[ne] = 0;
-    if (c->hans) FW(set_fn, UTF16_SET)(hz, slot, HANS_STYLE);
-    else FW(set_fn, ASCII_SET)(en, slot, 0u);
+    if (c->hans) d7_menu_set(hz, slot, HANS_STYLE);
+    else d2_ascii_set(en, slot, 0u);
 }
 
 IMG_FN static void a44_label(cm_t *c)

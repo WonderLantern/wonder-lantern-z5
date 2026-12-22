@@ -92,6 +92,7 @@ IMG_FN static u32 vui_strip_hit(const cm_t *c, s32_v x, s32_v y, s32_v w, s32_v 
                  (c->vui_adj && x >= 88 && x + w <= 634 && y >= 352 && y + h <= 434));   /* group 111: adjust page row */
 }
 
+IMG_FN static u32 og31_locate(s32_v x, s32_v y, s32_v w, s32_v h, s32_v *px, s32_v *py);
 IMG_FN static u32 vui_locate_lv(s32_v x, s32_v y, s32_v w, s32_v h, s32_v *px, s32_v *py)
 {
     {
@@ -106,6 +107,7 @@ IMG_FN static u32 vui_locate_lv(s32_v x, s32_v y, s32_v w, s32_v h, s32_v *px, s
         cm_t *z = cm_get();                    /* magnified view: the navigator, moved as one piece */
         if (z && z->vui_zoom && x >= 500 && y >= 360) { *px = x - 240; *py = y + 154; return 1u; }
     }
+    if (og31_locate(x, y, w, h, px, py)) return 1u;                              /* D31: movie mode */
     if (x >= 280 && x < 440 && y >= 40 && y < 84) { *px = x - 226; *py = y + 42; return 1u; }   /* low-light AF text and its clear: third row, left (group 98) */
     if (x >= 50 && x < 120 && y < 50) { *px = x + 57; *py = y + 40; return 1u; } /* flash mode: second row, under AF-S (user) */
     if (x >= 120 && (y + h <= 60 || (x < 540 && y < 50))) {
@@ -437,6 +439,7 @@ IMG_FN static void vui_ic_redo(cm_t *c, u32 ori, s32_v *b)
     }
 }
 
+IMG_FN static u32 og31_layout(void) { ogm_t *m = ogm_get(); return m && m->vp_on; }      /* D31: movie portrait layout in use */
 IMG_FN static void vui_rect(u32 ori, u32 ui, u32 kind, s32_v *b)
 {
     s32_v x = b[0], yu = b[1], w = b[2], h = b[3], px, py;
@@ -497,10 +500,10 @@ IMG_FN static void vui_rect(u32 ori, u32 ui, u32 kind, s32_v *b)
     if (ui == VUI_PAGE_GRID) {
         if (x == 0 && w == 720 && yu < 260) { vui_panel_rect(ori, 0, VUI_PY_GRID, 480, VUI_CELL_H * 3, b); return; }
         if (yu >= 200 && yu <= 260 && h <= 60 && w > 300) { vui_panel_rect(ori, 0, 384, 480, 44, b); return; }
-    } else if (!ui && kind == VUI_K_CLEAR && x >= 90 && x < 150 && 480 - yu - h >= 42 && 480 - yu - h < 90) {
+    } else if (!ui && kind == VUI_K_CLEAR && !og31_layout() && x >= 90 && x < 150 && 480 - yu - h >= 42 && 480 - yu - h < 90) {
         b[2] = 0; b[3] = 0;                    /* an empty icon slot's clear (group 86: the arms are cleared by group 81) */
         return;
-    } else if (!ui && kind == VUI_K_CLEAR && x < 50 && 480 - yu - h >= 270 && 480 - yu <= 305 && !VUI_NO_G97SLOT) {
+    } else if (!ui && kind == VUI_K_CLEAR && !og31_layout() && x < 50 && 480 - yu - h >= 270 && 480 - yu <= 305 && !VUI_NO_G97SLOT) {
         b[2] = 0; b[3] = 0;                    /* group 97: an empty left-column slot; in place it cuts the EV icon */
         return;
     } else if (!ui && kind == VUI_K_CLEAR && x >= 610 && 480 - yu - h >= 186 && 480 - yu <= 230) {
@@ -588,7 +591,7 @@ IMG_FN static void vui_image(u32 ori, u32 ui, u8 *d)
         box[0] = -300; box[1] = -300; box[2] = -300; box[3] = -300;
         return;
     }
-    if (!ui && vui_is_focus_color(*(u32 *)(d + 0x20))) {
+    if (!ui && vui_is_focus_color(*(u32 *)(d + 0x20)) && !(og31_layout() && y < 6 && y + sh <= 42 && x >= 80 && x + sw <= 180)) {   /* D33: REC's dot is no focus frame */
         vui_focus_note(cm_get(), x, y, sw, sh);
         return;
     }
@@ -769,6 +772,7 @@ IMG_FN static u32 vui_half_set(cm_t *c, u32 press)
 /* Redraw the shooting page after the camera has been turned. */
 IMG_FN static void vui_repaint(cm_t *c)
 {
+    if (((u32 (*)(void))(LP_FN_IS_REC | 1u))()) return;                /* D31 */
 #ifdef VUI_NO_REPAINT                          /* emulator diagnostic: the host tries other repaint calls */
     (void)c;
     return;
@@ -1093,6 +1097,7 @@ IMG_FN static void vui_hist_cpu_draw(cm_t *c, u32 surface, const u32 *packet, u1
 
 /* Two phases on the checked LCD tail: GPU cleanup before sync, cached CPU paint after sync.
    This callback never calls a statistics-read service and does not skip painting while the worker waits. */
+IMG_FN static u32 og31_layout(void);
 IMG_FN static void vui_hist_before_level(u32 native_bank, u32 surface, const u32 *packet, u16 *dirty_rows)
 {
     cm_t *c = cm_get();
@@ -1121,10 +1126,10 @@ IMG_FN static void vui_hist_before_level(u32 native_bank, u32 surface, const u32
         }
         return;
     }
-    u32 ori = c->vui ? raw_ori : 0u;
+    u32 ori = !vui_video(c) ? (c->vui ? raw_ori : 0u) : og31_layout() ? ogm_get()->vp_ori : 0u;      /* D33 */
     if (*(volatile u8 *)VUI_APP != 3u || *(volatile u8 *)VUI_UI != 0u ||
         !(custom_current_flags(c) & 1u) || *(volatile u8 *)VUI_TARGET != VUI_TARGET_OSD ||
-        vui_video(c) || c->vui_evf) return;
+        (vui_video(c) && !og33_live()) || c->vui_evf) return;
     if (!surface) {
         vui_hist(c, VUI_K_CLEAR, ori, 1u, 0u);
         if (c->vui_hist_bank != native_bank) { c->vui_hist_dirty = 1u; c->vui_hist_bank = native_bank; }
@@ -1982,6 +1987,11 @@ IMG_FN static u32 c79_battery(cm_t *c, u32 kind, u32 *r, u32 app, u32 ui, u32 su
     return 0u;
 }
 
+#include "og31_video.inc"
+#include "og32_tab.inc"
+#include "og33_menu.inc"
+#include "og33_anim.inc"
+#include "og38_turn.inc"
 IMG_FN static void vui_hook(u32 kind, u32 *r)
 {
     cm_t *c = cm_get();
@@ -2040,7 +2050,7 @@ IMG_FN static void vui_hook(u32 kind, u32 *r)
             *(u32 *)(c->dg_buf + 0xDF8u) += 1u;
         }
 #endif
-        if (kind == VUI_K_TOUCH3 && ev && c->vui) vui_touch_map(c, ev);
+        if (kind == VUI_K_TOUCH3 && ev && (c->vui || og31_port(c))) vui_touch_map(c, ev);
 #ifdef VUI_DIAG_FOCUS
         if (t) { *(u16 *)(t + 12) = *(const u16 *)(ev + 0x12); *(u16 *)(t + 14) = *(const u16 *)(ev + 0x14); }
 #endif
@@ -2160,7 +2170,15 @@ IMG_FN static void vui_hook(u32 kind, u32 *r)
                 b[1] < d[1] + d[3] && d[1] < b[1] + b[3]) c->vui_hist_dirty = 1u;
         }
     }
-    if (!c->vui) {
+    {   /* D31 */
+        ogm_t *g = ogm_get();
+        if (g && g->mt_ori && !og31_port(c)) og31_meters(0u);          /* photo mode, or switched off: meters back */
+        if (g && g->vp_on && !og31_port(c)) g->vp_on = 0u;
+        if (kind == VUI_K_CLEAR && r[0] && *(volatile u8 *)VUI_APP == 3u && *(volatile u8 *)VUI_TARGET == VUI_TARGET_OSD && g)
+            og31_border(c, (const s32_v *)r[0], *(volatile u8 *)VUI_UI, g->vp_on ? g->vp_ori : 0u);
+    }
+    if (!c->vui && !og31_port(c)) {
+        { ogm_t *g = ogm_get(); if (g) g->dist = 0u; }
         c->vui_t_ori = 0u;
         if (c->bat_on && (kind == VUI_K_IMAGE || kind == VUI_K_CLEAR)) {
             /* A cached portrait position cannot be reused after disabling rotation. */
@@ -2179,6 +2197,10 @@ IMG_FN static void vui_hook(u32 kind, u32 *r)
     }
 #endif
     ori = FW(read_fn, VUI_ORI_GET)(0u);
+    if (og31_port(c)) {                        /* D31: the grip */
+        ogm_t *g = ogm_get();
+        ori = og34_turn(g, ori);               /* D34: also while recording */
+    }
 #ifdef VUI_DIAG_FOCUS
     c->dg_ori = ori;
 #endif
@@ -2245,9 +2267,18 @@ IMG_FN static void vui_hook(u32 kind, u32 *r)
         else if (c->vui_evf && (ms - c->vui_evf_ms >= 3000u || (target == VUI_TARGET_OSD && ms - c->vui_evf_ms >= 300u)))
             c->vui_evf = 0u;                   /* group 111: back on the screen: no 3 s wait (capture 36) */
     }
-    active = (ori == 1u || ori == 2u) && !vui_video(c) && *(volatile u8 *)VUI_TARGET != 10u && !c->vui_evf &&
+    active = (ori == 1u || ori == 2u) && (vui_video(c) ? og31_port(c) : c->vui != 0u) && *(volatile u8 *)VUI_TARGET != 10u && !c->vui_evf &&
              ((app == 3u && (ui == 0u || ui == 3u)) || setting);
     c->vui_t_ori = active ? ori : 0u;          /* group 109: read by the touch entry */
+    if (og31_port(c)) {                        /* D31: the layout is on for the shooting page, its i menu and setting pages */
+        ogm_t *g = ogm_get();
+        g->vp_on = active;
+        if (app == 3u && ui == 0u && !c->vui_evf) og31_meters(active ? ori : 0u);
+    }
+    {
+        ogm_t *g = ogm_get();                  /* D32: read by the focus distance box */
+        if (g) g->dist = g->vp_on && og31_port(c) ? 0x100u | ori : c->vui;
+    }
     if (kind == VUI_K_KEY) {
         if (app == 3u && active) vui_key(c, ori, r);
         return;
@@ -2300,7 +2331,7 @@ IMG_FN static void vui_hook(u32 kind, u32 *r)
     if (kind != VUI_K_SETTER) {
         u32 hist_active = active || (ori == 0u && !c->custom_disp_rc &&
                                     (custom_current_flags(c) & 1u) &&
-                                    !vui_video(c) && !c->vui_evf &&
+                                    (!vui_video(c) || og33_live()) && !c->vui_evf &&
                                     app == 3u && (ui == 0u || ui == 3u));
         vui_hist(c, kind, ori, hist_active && app == 3u, ui);
     }
@@ -2346,7 +2377,7 @@ IMG_FN static void vui_hook(u32 kind, u32 *r)
         u32 turned = (now ^ c->vui_state) & 0x1FF00u;  /* orientation or portrait on/off, not page changes */
         c->vui_state = now;
         c->vui_pending = 1u;
-        if (turned && ui == 0u && *(volatile u8 *)VUI_APP == 3u) vui_repaint(c);
+        if (turned && ui == 0u && *(volatile u8 *)VUI_APP == 3u) { if (og31_rec()) ogm_get()->redraw = 1u; else vui_repaint(c); }
     }
     if (app != 3u) c->vui_pending = 0u;
     if (kind == VUI_K_CLEAR && c->vui_pending) {
@@ -2509,7 +2540,14 @@ IMG_FN static void vui_hook(u32 kind, u32 *r)
 #endif
 IMG_FN static u32 vui_entry(u32 kind, u32 *r)
 {
-    if (kind >= DXOFF_FIRST && kind <= DXOFF_LAST) return kind;   /* C139: stock 4K sizes */
+    if (kind >= DXOFF_FIRST && kind <= DXOFF_LAST) { og10_hook(kind, r); og6_log(kind, r); return kind; }   /* O10 open gate; O6 readout */
+    if (kind >= 72u && kind <= 90u) { og18_hook(kind, r); return kind; }   /* O18 firmware */
+    if (kind == 91u) { og29_mux(r); return kind; }        /* D29: a new video file */
+    if (kind == 92u) { og30_limit(r); return kind; }      /* D30: the longest clip */
+    if (kind >= 94u && kind <= 96u) { og32_hook(kind, r); return kind; }      /* D32: menu tab */
+    if (kind >= 97u && kind <= 99u) { og34_hook(kind, r); return kind; }      /* D34 */
+    if (kind == 93u) { og31_time(r); return kind; }       /* D31: the time on the movie screen */
+    if (kind == 49u && og14_block(kind)) return 1u;       /* D14: OK in the movie i menu */
 #ifdef LUT_LV
     if (kind == LV_KIND) return lut_lv_mipu(cm_get(), r);   /* B108 firmware, live-view apply */
 #endif
@@ -2526,7 +2564,13 @@ IMG_FN static u32 vui_entry(u32 kind, u32 *r)
 #ifdef LIVE_PHOTO
     if (lp_vui_suppress(cm_get(), kind, r)) return kind;
 #endif
-    vui_hook(kind, r);
+    {
+        cm_t *c33 = cm_get();
+        u32 own = c33 && c33->vui_drawing;
+        vui_hook(kind, r);
+        if (c33 && !own && kind <= VUI_K_IMAGE3 && kind != VUI_K_KEY) og33_menu_watch(c33);
+        if (c33 && !own && kind == VUI_K_CLEAR && r[0] && *(volatile u8 *)VUI_TARGET == VUI_TARGET_OSD && *(volatile u8 *)VUI_APP == 3u) og33_hit((const s32_v *)r[0]);
+    }
 #ifdef LIVE_PHOTO
     if (kind == VUI_K_CLEAR && *(volatile u8 *)VUI_TARGET == VUI_TARGET_OSD) lp_vui_toast(cm_get());
 #endif

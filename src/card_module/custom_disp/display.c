@@ -59,6 +59,10 @@ Z5_IMAGE(custom_disp_image) static u32 disp_pre_widget(u32 output)
 Z5_IMAGE(custom_disp_image) static u32 disp_control(void)
 { return ((volatile const u32 *)disp_metadata()[30])[1]; }
 
+/* D33: the live set of pages is the movie one (camera 2026-12-23: in movie standby only byte 0x40 differs from photo mode) */
+Z5_IMAGE(custom_disp_image) static u32 disp_movie(void)
+{ return disp_control() & 0x1000u; }
+
 Z5_IMAGE(custom_disp_image) static u32 disp_logical_page(void)
 { return CUSTOM_LOGICAL(disp_control(), disp_output()); }
 
@@ -79,8 +83,8 @@ Z5_IMAGE(custom_disp_image) static int disp_shooting(void)
     if (!disp_output() && Z5_GUI_UI_MODE() != 0u) return 0;
     volatile const u8 *s = (volatile const u8 *)Z5_OVERLAY_SNAPSHOT;
     if (Z5_PROBE_SELECTOR != 1u ||
-        s[0x40] || s[0x41] || s[0x196] ||
-        (s[0x197] != 0u && s[0x197] != 3u) ||
+        (s[0x40] && !disp_movie()) || s[0x41] || s[0x196] ||
+        (s[0x197] != 0u && s[0x197] != 3u && !disp_movie()) ||
         *(volatile const u32 *)(s + 0x2e8) > 1u ||
         *(volatile const u32 *)(s + 0x2f4) ||
         *(volatile const u16 *)(s + 0x358) > 2u) return 0;
@@ -112,7 +116,7 @@ Z5_IMAGE(custom_disp_image) static void disp_refresh_interval(u32 enable)
 {
     volatile u32 *m = disp_metadata();
     u32 primary = Z5_CUSTOM_DISP_PRIMARY_DISPLAY;
-    u32 active = enable && m[4] && !m[3] && !m[20] &&
+    u32 active = enable && !disp_movie() && m[4] && !m[3] && !m[20] &&      /* D33: the screen keeps its own pace in movie mode */
                  (primary == 1u || primary == 4u) &&
                  Z5_CUSTOM_DISP_SHOOTING_PAGE() && disp_gui_ready() &&
                  Z5_GUI_UI_MODE() == 0u;
@@ -514,7 +518,7 @@ static int install(disp_state *s)
 #ifdef BOOT_ANIM
     if (!length || length > 24576u || (offset & 3u) || offset > length ||
 #else
-    if (!length || length > 16384u || (offset & 3u) || offset > length ||   /* X21: was 12288 */
+    if (!length || length > 40960u || (offset & 3u) || offset > length ||   /* X21: was 12288 */
 #endif
         Z5_FULL_META_BYTES > length - offset) return -3;
     u8 *copy = (u8 *)z5_alloc(length + 31u, 0);
@@ -592,7 +596,7 @@ static int install(disp_state *s)
     return 0;
 }
 
-int custom_disp_init(void **owner, u32 before_level, u32 *hist_diagnostics, u32 *custom_flags)
+int custom_disp_init(void **owner, u32 before_level, u32 *hist_diagnostics, u32 *custom_flags, u32 *focal, u32 *zoom, u32 *portrait)
 {
     if (((u32)custom_flags & 3u) || (u32)custom_flags < Z5_OVERLAY_RAM_LOW ||
         (u32)custom_flags > Z5_OVERLAY_RAM_HIGH - 8u) return -6;
@@ -606,7 +610,7 @@ int custom_disp_init(void **owner, u32 before_level, u32 *hist_diagnostics, u32 
         if (((u32)s & 3u) || (u32)s < Z5_OVERLAY_RAM_LOW ||
             (u32)s > Z5_OVERLAY_RAM_HIGH - sizeof(*s) ||
             s->magic != (CUSTOM_DISP_MAGIC + CUSTOM_DISP_REVISION) || s->self != (u32)s) return -9;
-        for (u32 i = 0; i < 2u; i++) s->outputs[i].before_level = before_level;
+        for (u32 i=0; i<2u; i++) { s->outputs[i].before_level=before_level; s->outputs[i].fd[0]=(u32)focal; s->outputs[i].fd[1]=(u32)zoom; s->outputs[i].fd[2]=0; s->outputs[i].fd[24]=s->outputs[i].fd[28]=s->outputs[i].fd[29]=0; s->outputs[i].fd[92]=s->outputs[i].fd[96]=s->outputs[i].fd[97]=0; s->outputs[i].fd[83]=0; s->outputs[i].fd[80]=0x32314a46u; s->outputs[i].fd[6]=(u32)portrait; }
         s->hist_diagnostics = (u32)hist_diagnostics;
         s->custom_flags = (u32)custom_flags;
         return install(s);
@@ -615,7 +619,7 @@ int custom_disp_init(void **owner, u32 before_level, u32 *hist_diagnostics, u32 
     if (!s) return -4;
     for (u32 i = 0; i < sizeof(*s); i++) ((u8 *)s)[i] = 0;
     s->magic = CUSTOM_DISP_MAGIC + CUSTOM_DISP_REVISION; s->self = (u32)s;
-    for (u32 i = 0; i < 2u; i++) s->outputs[i].before_level = before_level;
+    for (u32 i=0; i<2u; i++) { s->outputs[i].before_level=before_level; s->outputs[i].fd[0]=(u32)focal; s->outputs[i].fd[1]=(u32)zoom; s->outputs[i].fd[2]=0; s->outputs[i].fd[24]=s->outputs[i].fd[28]=s->outputs[i].fd[29]=0; s->outputs[i].fd[92]=s->outputs[i].fd[96]=s->outputs[i].fd[97]=0; s->outputs[i].fd[83]=0; s->outputs[i].fd[80]=0x32314a46u; s->outputs[i].fd[6]=(u32)portrait; }
     s->hist_diagnostics = (u32)hist_diagnostics;
     s->custom_flags = (u32)custom_flags;
     *owner = s;

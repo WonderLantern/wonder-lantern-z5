@@ -35,15 +35,16 @@ THIRD_PARTY = HERE / 'third_party' / 'z5mod'
 # Settings file: every user-facing feature starts off (shutter sound off, portrait display off, and the "off" bits 28,
 # 29, 30 set for focal length, battery percent and portrait touch). Sound type 1 and volume 5 stay pre-selected.
 MENU_DAT = struct.pack('<II', 0x4D53355A, (1 << 8) | (5 << 16) | (1 << 28) | (1 << 29) | (1 << 30))
-# Output layout (C140): the files for the card sit at the top of the result folder, the SHUTTER folder for a card
+# Output layout (since C140): the files for the card sit at the top of the result folder, the SHUTTER folder for a card
 # without one sits in NEW_CARD_DIR (an existing SHUTTER folder holds the user's settings and sounds: keep it).
 NEW_CARD_DIR = 'new-card-only'
 RECORD_FILES = 20          # empty test-record files A:\Z5LOG\DIAG01.BIN .. DIAG20.BIN (copied with SHUTTER)
 RECORD_SIZE = 0x40000
+LENS_FILES, LENS_SIZE = 10, 17408   # empty lens calibration files A:\Z5LENS\Z5JL01.DAT .. Z5JL10.DAT; the camera only fills existing ones
 LUT_CONVERTER = ('tools/lut_converter/Z5-LUT-Converter.html', 'Z5-LUT-Converter.html')
 PC_TOOLS = (('tools/pixel_shift_merge/Z5PixelShiftMerge.exe', 'Z5PixelShiftMerge.exe'),)
-MANUALS = {'zh': ('docs/manual/Z5-C140-使用说明.pdf', 'docs/manual/Z5-C140-功能介绍.pdf'),
-           'en': ('docs/manual/en/Z5-C140-Guide.pdf', 'docs/manual/en/Z5-C140-Features.pdf')}
+MANUALS = {'zh': ('docs/manual/Z5-D39-使用说明.pdf', 'docs/manual/Z5-D39-功能介绍.pdf'),
+           'en': ('docs/manual/en/Z5-D39-Guide.pdf', 'docs/manual/en/Z5-D39-Features.pdf')}
 LICENSE_FILES = (('licenses/LUT-NextZ5-MIT.txt', 'licenses/LUT-1-9-NextZ5-MIT.txt'),)
 # Stock MAIN alone, for going back to stock without re-flashing the EX sub-processor (see RESTORE_NOTE).
 RESTORE_DIR = 'restore-stock-MAIN'
@@ -199,6 +200,24 @@ def _extend_hif_ranges(blob, glyphs):
     return bytes(header) + cmap + blob[primary_end:index] + bytes(index_body) + blob[features:] + bytes(records)
 
 
+def _supplement_records(blobs, extra, folder):
+    """Glyph records to add to one font: open-source ones from a data file, or ones the user's own firmware already
+    holds in another font. The manifest then only says where they are: [code point, offset, length, flags, position of
+    the advance, advance]; flags -1 = the record is copied as it is."""
+    if 'glyphs_file' in extra:
+        raw = (folder / extra['glyphs_file']).read_bytes()
+        if sha256(raw) != extra['glyphs_sha256']:
+            raise SystemExit('Glyph data hash differs from manifest; nothing was written.')
+        return {ord(c): bytes.fromhex(h) for c, h in json.loads(gzip.decompress(raw).decode('utf-8'))['glyphs'].items()}
+    source, records = blobs[extra['from_font']], {}
+    for cp, offset, length, flags, at, advance in extra['copy']:
+        rec = source[offset:offset + length]
+        if flags >= 0:
+            rec = struct.pack('<H', flags) + rec[2:at] + struct.pack('<h', advance) + rec[at:]
+        records[cp] = rec
+    return records
+
+
 def repack_fonts_in_place(body, cfg, glyphs_path):
     """Repack the stock hif font region locally from the user's MAIN and open-source Noto Sans SC glyphs."""
     def word(addr):
@@ -230,11 +249,19 @@ def repack_fonts_in_place(body, cfg, glyphs_path):
         while target[target[i]] != target[i]:
             target[i] = target[target[i]]
     blobs[2] = _extend_hif_ranges(blobs[2], glyphs)
+    grown = {}
+    for extra in cfg.get('supplements', []):
+        i, before = extra['font'], len(blobs[extra['font']])
+        blobs[i] = _extend_hif_ranges(blobs[i], _supplement_records(blobs, extra, glyphs_path.parent))
+        if sha256(blobs[i]) != extra['result_sha256']:
+            raise SystemExit('Supplemented font %d differs from manifest; nothing was written.' % i)
+        if extra.get('grow_align'):                      # the fonts behind it move by a multiple of this
+            grown[i] = -(len(blobs[i]) - before) % extra['grow_align']
     kept = sorted(set(target.values()))
     address, new_ptr = _FONT_REGION_START, {}
     for i in kept:
         new_ptr[i] = address
-        address += len(blobs[i])
+        address += len(blobs[i]) + grown.get(i, 0)
     if address > _FONT_REGION_END:
         raise SystemExit('Repacked fonts overflow stock region; nothing was written.')
     out_region = bytearray(_FONT_REGION_END - _FONT_REGION_START)
@@ -335,6 +362,8 @@ def main():
         write_new(out / NEW_CARD_DIR / 'SHUTTER' / name, checked('card/SHUTTER/' + name, digest))
     for i in range(1, RECORD_FILES + 1):    # test-record slots; the camera only overwrites existing files
         write_new(out / NEW_CARD_DIR / 'Z5LOG' / ('DIAG%02d.BIN' % i), bytes(RECORD_SIZE))
+    for i in range(1, LENS_FILES + 1):
+        write_new(out / NEW_CARD_DIR / 'Z5LENS' / ('Z5JL%02d.DAT' % i), bytes(LENS_SIZE))
     write_new(out / LUT_CONVERTER[1], checked(LUT_CONVERTER[0]))
     for source, target in PC_TOOLS + LICENSE_FILES:
         write_new(out / target, checked(source))
@@ -343,10 +372,10 @@ def main():
             write_new(out / Path(source).name, checked(source))
     print('Built %s' % (out / 'EG165050.BIN'))
     print('  SHA-256 %s' % data['output_sha256'])
-    print('Card files: %s, %s; for a card without a SHUTTER folder also %s'
-          % (out / 'Z5APP.BIN', out / 'LUT', out / NEW_CARD_DIR / 'SHUTTER'))
+    print('Card files: %s, %s; whatever the card lacks of SHUTTER, Z5LENS and Z5LOG is in %s (never overwrite existing ones)'
+          % (out / 'Z5APP.BIN', out / 'LUT', out / NEW_CARD_DIR))
     print('Includes 10 starter 3D LUTs (LUT/1.L84..10.L84), the LUT converter, the pixel shift merge tool for Windows,')
-    print('5 shutter sounds, the settings file with every extension off and 20 Z5LOG record slots.')
+    print('5 shutter sounds, the settings file with every extension off, 20 Z5LOG record slots and 10 empty lens files.')
     print('Stock MAIN for going back to stock: %s (use it instead of the full Z_5_0150.bin)'
           % (out / RESTORE_DIR / 'EG165050.BIN'))
 

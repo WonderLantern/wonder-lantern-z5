@@ -37,7 +37,7 @@ static u32 install_custom_page(cm_t *c, u32 *title, u32 first_map)
         u32 *r=rows+k*ROW_WORDS;
         copy_words(r,(const u32 *)SETUP_ROWS+(STOCK_ROWS-1u)*ROW_WORDS,ROW_WORDS);
         r[0]=CUSTOM_MENU_FIRST_SLOT+(k<5u?k:k<8u?k-5u:k-8u);
-        r[4]=ENTRY_FLAGS|(c->hans?F_UTF16:F_ASCII);r[6]=0x2FD1u+k;
+        r[4]=ENTRY_FLAGS|((c->hans || CM_RUSSIAN || CM_JAPANESE) ? F_UTF16:F_ASCII);r[6]=0x2FD1u+k;
         maps[k]=build_map(first_map,fns[k],STAY);if(!maps[k])return 92u;
         if (k >= 5u) for (u32 j=0u; j<MAP_MAX; j++) {
             u32 *event=(u32 *)maps[k]+j*4u;

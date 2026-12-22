@@ -496,6 +496,10 @@ IMG_FN static void af_fit233(u32 a)
     q[3] = (s16)(cy + nh);
 }
 
+IMG_FN static u32 og15_fit(u32 *r);
+IMG_FN static u32 og19_crop(u32 *r);
+IMG_FN static u32 og20_win(u32 *r);
+IMG_FN static void og15_msg(u32 *r);
 IMG_FN static u32 af_lvsz(u32 *r)
 {
     u32 lr = r[AF_LR], p, q;
@@ -649,7 +653,11 @@ IMG_FN static u32 af_hook(u32 kind, u32 *r)
 #ifdef B2_LVSZ
     } else if (kind == AF_K_LVSZ) {
         u32 p54;
+        if (r[AF_LR] == AF_LV_WIN && og20_win(r)) return 0u;       /* O20: source window of the open-gate picture */
+        if (r[AF_LR] == AF_LV_LVCROP && og19_crop(r)) return 0u;   /* O19: open-gate live view crop */
+        if (r[AF_LR] == AF_LV_FITCALL && og15_fit(r)) return 0u;   /* O15: open-gate frame, stock fit run */
         if (r[AF_LR] == AF_LV_MSG) {           /* B12: never handled: the stub always runs the stock manager */
+            og15_msg(r);
             af_lvmsg(r);
             return kind;
         }

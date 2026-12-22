@@ -72,8 +72,8 @@ IMG_FN static void imenu_ext_f1_labels(cm_t *c, custom_disp_state *s)
     for (u32 k = 0; k < IMENU_EXT_COUNT; ++k) {
         u32 n = 0u, m = 0u;
         if (k == IMENU_EXT_ASPECT) {
-            hz_put(hz, &n, 0x7167u); hz_put(hz, &n, 0x7247u); hz_put(hz, &n, 0x753Bu); hz_put(hz, &n, 0x5E45u);
-            en_w(e, &m, 0x746F6850u); en_w(e, &m, 0x73612066u); en_w(e, &m, 0x74636570u);
+            hz_put(hz, &n, 0x7167u); hz_put(hz, &n, 0x7247u); hz_put(hz, &n, CM_HANT ? 0x756Bu : 0x753Bu); hz_put(hz, &n, 0x5E45u);
+            en_w(e, &m, 0x746F6850u); en_w(e, &m, 0x7361206Fu); en_w(e, &m, 0x74636570u);
         } else if (k == IMENU_EXT_LUT) {
             hz_put(hz, &n, 'L'); hz_put(hz, &n, 'U'); hz_put(hz, &n, 'T');
             en_w(e, &m, 0x0054554Cu);
@@ -89,13 +89,27 @@ IMG_FN static void imenu_ext_f1_labels(cm_t *c, custom_disp_state *s)
             hz_put(hz, &n, 0x78E8u); hz_put(hz, &n, 0x76AEu);
             en_w(e, &m, 0x6E696B53u);
         }
-        if (!c->hans) { n = 0u; for (u32 i = 0; i < m && i < 15u; ++i) hz[n++] = (u8)e[i]; }
+        if (CM_JAPANESE) {
+            n = 0u;
+            if (k == 0u) { hz_put(hz, &n, 0x30A2u); hz_put(hz, &n, 0x30B9u); hz_put(hz, &n, 0x30DAu); hz_put(hz, &n, 0x30AFu); hz_put(hz, &n, 0x30C8u); }
+            if (k == 1u) { hz_put(hz, &n, 0x004Cu); hz_put(hz, &n, 0x0055u); hz_put(hz, &n, 0x0054u); }
+            if (k == 2u) { hz_put(hz, &n, 0x30B0u); hz_put(hz, &n, 0x30ECu); hz_put(hz, &n, 0x30A4u); hz_put(hz, &n, 0x30F3u); }
+            if (k == 3u) { hz_put(hz, &n, 0x30B9u); hz_put(hz, &n, 0x30ADu); hz_put(hz, &n, 0x30F3u); }
+            if (k == 4u) { hz_put(hz, &n, 0x30BDu); hz_put(hz, &n, 0x30D5u); hz_put(hz, &n, 0x30C8u); }
+        } else if (CM_RUSSIAN) {
+            n = 0u;
+            if (k == 0u) { hz_put(hz, &n, 0x0424u); hz_put(hz, &n, 0x043Eu); hz_put(hz, &n, 0x0440u); hz_put(hz, &n, 0x043Cu); hz_put(hz, &n, 0x0430u); hz_put(hz, &n, 0x0442u); }
+            if (k == 1u) { hz_put(hz, &n, 0x004Cu); hz_put(hz, &n, 0x0055u); hz_put(hz, &n, 0x0054u); }
+            if (k == 2u) { hz_put(hz, &n, 0x0417u); hz_put(hz, &n, 0x0435u); hz_put(hz, &n, 0x0440u); hz_put(hz, &n, 0x043Du); hz_put(hz, &n, 0x043Eu); }
+            if (k == 3u) { hz_put(hz, &n, 0x041Au); hz_put(hz, &n, 0x043Eu); hz_put(hz, &n, 0x0436u); hz_put(hz, &n, 0x0430u); }
+            if (k == 4u) { hz_put(hz, &n, 0x0421u); hz_put(hz, &n, 0x043Eu); hz_put(hz, &n, 0x0444u); hz_put(hz, &n, 0x0442u); hz_put(hz, &n, 0x002Du); hz_put(hz, &n, 0x0444u); hz_put(hz, &n, 0x043Eu); hz_put(hz, &n, 0x043Au); hz_put(hz, &n, 0x0443u); hz_put(hz, &n, 0x0441u); }
+        } else if (!CM_HANS) { n = 0u; for (u32 i = 0; i < m && i < 15u; ++i) hz[n++] = (u8)e[i]; }
         hz[n] = 0u;
-        FW(set_fn, UTF16_SET)(hz, IMENU_EXT_SLOT0 + k, HANS_STYLE);
-        *(volatile u8 *)RUNTIME_STYLE = HANS_FONT;
+        d7_menu_set(hz, IMENU_EXT_SLOT0 + k, HANS_STYLE);
+        *(volatile u8 *)RUNTIME_STYLE = CM_RUSSIAN ? 16u : HANS_FONT;
         if (rows)
             rows[(IMENU_LIST_ROWS + k) * 7u + 5u] =
-                s->imenu_ext_pic + (c->hans ? IMENU_PIC_F1_ZH_0 : IMENU_PIC_F1_EN_0) + k;
+                s->imenu_ext_pic + (CM_JAPANESE ? IMENU_PIC_F1_JP_0 : CM_RUSSIAN ? IMENU_PIC_F1_RU_0 : CM_HANT ? IMENU_PIC_F1_HANT_0 : CM_HANS ? IMENU_PIC_F1_ZH_0 : IMENU_PIC_F1_EN_0) + k;
     }
     s->imenu_ext_f1_titled = 1u;
 }
@@ -153,20 +167,24 @@ IMG_FN static u32 imenu_picture(cm_t *c, custom_disp_state *s, u32 ext)
     if (ext == IMENU_EXT_ASPECT)          /* sel 0 3:2, 1 4:3, 2 2.33, 3 5:4; pictures 3:2, 4:3, 5:4, 2.33 = Gray(sel) */
         return base + IMENU_PIC_ASP_32 + ((v & 3u) ^ ((v & 3u) >> 1));
     if (ext == IMENU_EXT_LUT) {
-        if (!v || v > LUT_SLOTS) return base + IMENU_PIC_LUT_OFF;
+        if (!v || v > LUT_SLOTS) return base + (CM_JAPANESE ? IMENU_PIC_LUT_OFF_JP : CM_RUSSIAN ? IMENU_PIC_LUT_OFF_RU : CM_HANT ? IMENU_PIC_LUT_OFF_HANT : CM_HANS ? IMENU_PIC_LUT_OFF_HANS : IMENU_PIC_LUT_OFF);
         if (s->lut_thumbs & (1u << v)) return LUT_IMG_COUNT + v - 1u;
         return base + IMENU_PIC_LUT_1 + v - 1u;
     }
     if (ext == IMENU_EXT_GRAIN) {
-        if (v != 1u && v != 2u) return base + IMENU_PIC_GR_OFF;
+        if (v != 1u && v != 2u) return base + (CM_JAPANESE ? IMENU_PIC_GR_OFF_JP : CM_RUSSIAN ? IMENU_PIC_GR_OFF_RU : CM_HANT ? IMENU_PIC_GR_OFF_HANT : CM_HANS ? IMENU_PIC_GR_OFF_HANS : IMENU_PIC_GR_OFF);
         return base + (v == 1u ? IMENU_PIC_GR_FUJI_1 : IMENU_PIC_GR_HP5_1) + a44_strength(s->gfx_lvl[v]) - 1u;
     }
 #ifdef SOFT_FOCUS
     if (ext == IMENU_EXT_SOFT) {     /* OFF, white 1-3, black 1-3 = state 0-6 */
-        return base + (c->hans ? IMENU_PIC_SF_ZH_OFF : IMENU_PIC_SF_EN_OFF) + (v <= 6u ? v : 0u);
+        if (v == 0u || v > 6u) {
+            if (CM_HANT) return base + IMENU_PIC_SF_OFF_HANT;
+            if (CM_HANS) return base + IMENU_PIC_SF_OFF_HANS;
+        }
+        return base + (CM_JAPANESE ? IMENU_PIC_SF_JP_OFF : CM_RUSSIAN ? IMENU_PIC_SF_RU_OFF : CM_HANS ? IMENU_PIC_SF_ZH_OFF : IMENU_PIC_SF_EN_OFF) + (v <= 6u ? v : 0u);
     }
 #endif
-    return base + (c->hans ? IMENU_PIC_SK_ZH_0 : IMENU_PIC_SK_EN_0) + v;
+    return base + (CM_JAPANESE ? IMENU_PIC_SK_JP_0 : CM_RUSSIAN ? IMENU_PIC_SK_RU_0 : CM_HANT ? IMENU_PIC_SK_HANT_0 : CM_HANS ? (v == 0u ? IMENU_PIC_SK_HANS_OFF : IMENU_PIC_SK_ZH_0) : IMENU_PIC_SK_EN_0) + v;
 }
 
 /* ---- titles (text slots 295-298) ---- */
@@ -183,13 +201,13 @@ IMG_FN static void imenu_put_num(u16 *hz, u32 *n, char *e, u32 *m, u32 v)
  * title erases only the width of its new text, so "胶片颗粒 HP5 强度3" -> "胶片颗粒 关" left the old tail on screen. While
  * the strip is open (state 2) each title is padded with spaces on both sides to the widest one drawn since it
  * opened (half-width units: ASCII 1, others 2), so the erase covers the old text. */
-IMG_FN static void imenu_set_title(cm_t *c, u32 slot, u16 *hz, u32 n, const char *e, u32 m)
+IMG_FN static void imenu_set_title(cm_t *c, u32 slot, u16 *hz, u32 n, const char *e, u32 m,u32 raw_name)
 {
     u16 buf[72];
-    if (!c->hans) { n = 0; for (u32 i = 0; i < m && i < 31u; ++i) hz[n++] = (u8)e[i]; }
+    if (!CM_JAPANESE && !CM_RUSSIAN && !CM_HANS) { n = 0; for (u32 i = 0; i < m && i < 31u; ++i) hz[n++] = (u8)e[i]; }
     custom_disp_state *s = (custom_disp_state *)c->custom_state;
     u32 w = 0;
-    for (u32 i = 0; i < n; ++i) w += hz[i] < 0x80u ? 1u : 2u;
+    for (u32 i = 0; i < n; ++i) w += (CM_RUSSIAN || hz[i] < 0x80u) ? 1u : 2u;
     u16 *out = hz;
     if (s && *(volatile const u8 *)IMENU_STATE_BLK == 2u) {
         u32 tw = s->imenu_strip_tw;
@@ -204,8 +222,9 @@ IMG_FN static void imenu_set_title(cm_t *c, u32 slot, u16 *hz, u32 n, const char
         } else if (w > tw) s->imenu_strip_tw = w;
     }
     out[n] = 0;
-    FW(set_fn, UTF16_SET)(out, slot, IMENU_TITLE_STYLE);
-    *(volatile u8 *)IMENU_TITLE_RSTYLE = HANS_FONT;
+    if (raw_name && CM_HANT) FW(set_fn,UTF16_SET)(out,slot,IMENU_TITLE_STYLE);
+    else d7_menu_set(out,slot,IMENU_TITLE_STYLE);
+    *(volatile u8 *)IMENU_TITLE_RSTYLE = CM_RUSSIAN ? 16u : HANS_FONT;
 }
 
 IMG_FN static void imenu_title_text(cm_t *c, custom_disp_state *s, u32 ext)
@@ -213,10 +232,118 @@ IMG_FN static void imenu_title_text(cm_t *c, custom_disp_state *s, u32 ext)
     u16 hz[32];
     char e[40];
     u32 n = 0, m = 0, v = imenu_value(c, s, ext), slot = IMENU_EXT_SLOT0 + ext;
+    if (CM_JAPANESE) {
+        if (ext == IMENU_EXT_LUT) {
+            hz_put(hz, &n, 0x004Cu); hz_put(hz, &n, 0x0055u); hz_put(hz, &n, 0x0054u); hz_put(hz, &n, 0x003Au); hz_put(hz, &n, 0x0020u);
+            if (!v || v > LUT_SLOTS) { hz_put(hz, &n, 0x30AAu); hz_put(hz, &n, 0x30D5u);}
+            else {
+                imenu_put_num(hz, &n, e, &m, v);
+                if (s->lut_names && (s->lut_named & (1u << v))) {
+                    const u8 *d = (const u8 *)s->lut_names + (v - 1u) * LUT_NAME_SLOT + 48u;
+                    hz_put(hz, &n, ' ');
+                    for (u32 i = 0; i < 24u && n < 19u && d[i]; ++i)
+                        hz_put(hz, &n, d[i] >= 0x20u && d[i] < 0x7Fu ? d[i] : '?');
+                }
+#ifdef IMENU_LUT2
+                u32 pct=0x25303031u;
+                if (s->lut_str == 1u) pct=0x00253537u;
+                if (s->lut_str == 2u) pct=0x00253035u;
+                if (s->lut_str == 3u) pct=0x00253532u;
+                hz_put(hz, &n, ' ');
+                for (u32 w=pct; w&255u; w>>=8) hz_put(hz, &n, w&255u);
+#endif
+            }
+        } else if (ext == IMENU_EXT_ASPECT) {
+            hz_put(hz, &n, 0x30A2u); hz_put(hz, &n, 0x30B9u); hz_put(hz, &n, 0x30DAu); hz_put(hz, &n, 0x30AFu); hz_put(hz, &n, 0x30C8u); hz_put(hz, &n, 0x0020u);
+            if (v == 2u) { hz_put(hz, &n, 0x0032u); hz_put(hz, &n, 0x002Eu); hz_put(hz, &n, 0x0033u); hz_put(hz, &n, 0x0033u);}
+            else {
+                hz_put(hz, &n, v == 1u ? '4' : v == 3u ? '5' : '3');
+                hz_put(hz, &n, ':');
+                hz_put(hz, &n, v == 1u ? '3' : v == 3u ? '4' : '2');
+            }
+        } else if (ext == IMENU_EXT_GRAIN) {
+            hz_put(hz, &n, 0x30B0u); hz_put(hz, &n, 0x30ECu); hz_put(hz, &n, 0x30A4u); hz_put(hz, &n, 0x30F3u); hz_put(hz, &n, 0x0020u);
+            if (v == 1u || v == 2u) {
+                if (v == 1u) { hz_put(hz, &n, 0x0046u); hz_put(hz, &n, 0x0055u); hz_put(hz, &n, 0x004Au); hz_put(hz, &n, 0x0049u); hz_put(hz, &n, 0x0034u); hz_put(hz, &n, 0x0030u); hz_put(hz, &n, 0x0030u); hz_put(hz, &n, 0x0020u);} else { hz_put(hz, &n, 0x0048u); hz_put(hz, &n, 0x0050u); hz_put(hz, &n, 0x0035u); hz_put(hz, &n, 0x0020u);}
+                imenu_put_num(hz, &n, e, &m, a44_strength(s->gfx_lvl[v]));
+            } else { hz_put(hz, &n, 0x30AAu); hz_put(hz, &n, 0x30D5u);}
+#ifdef SOFT_FOCUS
+        } else if (ext == IMENU_EXT_SOFT) {
+            hz_put(hz, &n, 0x30BDu); hz_put(hz, &n, 0x30D5u); hz_put(hz, &n, 0x30C8u); hz_put(hz, &n, 0x0020u);
+            const u32 st = soft_style(s);
+            if (st == 1u) { hz_put(hz, &n, 0x30DBu); hz_put(hz, &n, 0x30EFu); hz_put(hz, &n, 0x30A4u); hz_put(hz, &n, 0x30C8u); hz_put(hz, &n, 0x0020u);}
+            else if (st == 2u) { hz_put(hz, &n, 0x30D6u); hz_put(hz, &n, 0x30E9u); hz_put(hz, &n, 0x30C3u); hz_put(hz, &n, 0x30AFu); hz_put(hz, &n, 0x0020u);}
+            else { hz_put(hz, &n, 0x30AAu); hz_put(hz, &n, 0x30D5u);}
+            if (st && st <= 2u) imenu_put_num(hz, &n, e, &m, s->soft_lvl[st]);
+#endif
+        } else {
+            hz_put(hz, &n, 0x30B9u); hz_put(hz, &n, 0x30ADu); hz_put(hz, &n, 0x30F3u); hz_put(hz, &n, 0x0020u);
+            if (v == 1u) { hz_put(hz, &n, 0x30EDu); hz_put(hz, &n, 0x30FCu);}
+            else if (v == 2u) { hz_put(hz, &n, 0x30D5u); hz_put(hz, &n, 0x30C4u); hz_put(hz, &n, 0x30A6u);}
+            else if (v == 3u) { hz_put(hz, &n, 0x30CFu); hz_put(hz, &n, 0x30A4u);}
+            else { hz_put(hz, &n, 0x30AAu); hz_put(hz, &n, 0x30D5u);}
+        }
+        imenu_set_title(c, slot, hz, n, e, m,0u);
+        return;
+    }
+    if (CM_RUSSIAN) {
+        if (ext == IMENU_EXT_LUT) {
+            hz_put(hz, &n, 0x004Cu); hz_put(hz, &n, 0x0055u); hz_put(hz, &n, 0x0054u); hz_put(hz, &n, 0x003Au); hz_put(hz, &n, 0x0020u);
+            if (!v || v > LUT_SLOTS) { hz_put(hz, &n, 0x0412u); hz_put(hz, &n, 0x044Bu); hz_put(hz, &n, 0x043Au); hz_put(hz, &n, 0x043Bu); hz_put(hz, &n, 0x002Eu); }
+            else {
+                imenu_put_num(hz, &n, e, &m, v);
+                if (s->lut_names && (s->lut_named & (1u << v))) {
+                    const u8 *d = (const u8 *)s->lut_names + (v - 1u) * LUT_NAME_SLOT + 48u;
+                    hz_put(hz, &n, ' ');
+                    for (u32 i = 0; i < 24u && n < 19u && d[i]; ++i)
+                        hz_put(hz, &n, d[i] >= 0x20u && d[i] < 0x7Fu ? d[i] : '?');
+                }
+#ifdef IMENU_LUT2
+                u32 pct=0x25303031u;
+                if (s->lut_str == 1u) pct=0x00253537u;
+                if (s->lut_str == 2u) pct=0x00253035u;
+                if (s->lut_str == 3u) pct=0x00253532u;
+                hz_put(hz, &n, ' ');
+                for (u32 w=pct; w&255u; w>>=8) hz_put(hz, &n, w&255u);
+#endif
+            }
+        } else if (ext == IMENU_EXT_ASPECT) {
+            hz_put(hz, &n, 0x0424u); hz_put(hz, &n, 0x043Eu); hz_put(hz, &n, 0x0440u); hz_put(hz, &n, 0x043Cu); hz_put(hz, &n, 0x0430u); hz_put(hz, &n, 0x0442u); hz_put(hz, &n, 0x0020u);
+            if (v == 2u) { hz_put(hz, &n, 0x0032u); hz_put(hz, &n, 0x002Eu); hz_put(hz, &n, 0x0033u); hz_put(hz, &n, 0x0033u); }
+            else {
+                hz_put(hz, &n, v == 1u ? '4' : v == 3u ? '5' : '3');
+                hz_put(hz, &n, ':');
+                hz_put(hz, &n, v == 1u ? '3' : v == 3u ? '4' : '2');
+            }
+        } else if (ext == IMENU_EXT_GRAIN) {
+            hz_put(hz, &n, 0x0417u); hz_put(hz, &n, 0x0435u); hz_put(hz, &n, 0x0440u); hz_put(hz, &n, 0x043Du); hz_put(hz, &n, 0x043Eu); hz_put(hz, &n, 0x0020u);
+            if (v == 1u || v == 2u) {
+                if (v == 1u) { hz_put(hz, &n, 0x0046u); hz_put(hz, &n, 0x0055u); hz_put(hz, &n, 0x004Au); hz_put(hz, &n, 0x0049u); hz_put(hz, &n, 0x0034u); hz_put(hz, &n, 0x0030u); hz_put(hz, &n, 0x0030u); hz_put(hz, &n, 0x0020u); } else { hz_put(hz, &n, 0x0048u); hz_put(hz, &n, 0x0050u); hz_put(hz, &n, 0x0035u); hz_put(hz, &n, 0x0020u); }
+                imenu_put_num(hz, &n, e, &m, a44_strength(s->gfx_lvl[v]));
+            } else { hz_put(hz, &n, 0x0412u); hz_put(hz, &n, 0x044Bu); hz_put(hz, &n, 0x043Au); hz_put(hz, &n, 0x043Bu); hz_put(hz, &n, 0x002Eu); }
+#ifdef SOFT_FOCUS
+        } else if (ext == IMENU_EXT_SOFT) {
+            hz_put(hz, &n, 0x0421u); hz_put(hz, &n, 0x043Eu); hz_put(hz, &n, 0x0444u); hz_put(hz, &n, 0x0442u); hz_put(hz, &n, 0x002Du); hz_put(hz, &n, 0x0444u); hz_put(hz, &n, 0x043Eu); hz_put(hz, &n, 0x043Au); hz_put(hz, &n, 0x0443u); hz_put(hz, &n, 0x0441u); hz_put(hz, &n, 0x0020u);
+            const u32 st = soft_style(s);
+            if (st == 1u) { hz_put(hz, &n, 0x0411u); hz_put(hz, &n, 0x0435u); hz_put(hz, &n, 0x043Bu); hz_put(hz, &n, 0x0430u); hz_put(hz, &n, 0x044Fu); hz_put(hz, &n, 0x0020u); }
+            else if (st == 2u) { hz_put(hz, &n, 0x0427u); hz_put(hz, &n, 0x0451u); hz_put(hz, &n, 0x0440u); hz_put(hz, &n, 0x043Du); hz_put(hz, &n, 0x0430u); hz_put(hz, &n, 0x044Fu); hz_put(hz, &n, 0x0020u); }
+            else { hz_put(hz, &n, 0x0412u); hz_put(hz, &n, 0x044Bu); hz_put(hz, &n, 0x043Au); hz_put(hz, &n, 0x043Bu); hz_put(hz, &n, 0x002Eu); }
+            if (st && st <= 2u) imenu_put_num(hz, &n, e, &m, s->soft_lvl[st]);
+#endif
+        } else {
+            hz_put(hz, &n, 0x041Au); hz_put(hz, &n, 0x043Eu); hz_put(hz, &n, 0x0436u); hz_put(hz, &n, 0x0430u); hz_put(hz, &n, 0x0020u);
+            if (v == 1u) { hz_put(hz, &n, 0x0421u); hz_put(hz, &n, 0x043Bu); hz_put(hz, &n, 0x0430u); hz_put(hz, &n, 0x0431u); hz_put(hz, &n, 0x043Eu); }
+            else if (v == 2u) { hz_put(hz, &n, 0x0421u); hz_put(hz, &n, 0x0440u); hz_put(hz, &n, 0x0435u); hz_put(hz, &n, 0x0434u); hz_put(hz, &n, 0x043Du); hz_put(hz, &n, 0x0435u); }
+            else if (v == 3u) { hz_put(hz, &n, 0x0421u); hz_put(hz, &n, 0x0438u); hz_put(hz, &n, 0x043Bu); hz_put(hz, &n, 0x044Cu); hz_put(hz, &n, 0x043Du); hz_put(hz, &n, 0x043Eu); }
+            else { hz_put(hz, &n, 0x0412u); hz_put(hz, &n, 0x044Bu); hz_put(hz, &n, 0x043Au); hz_put(hz, &n, 0x043Bu); hz_put(hz, &n, 0x002Eu); }
+        }
+        imenu_set_title(c, slot, hz, n, e, m,0u);
+        return;
+    }
     if (ext == IMENU_EXT_LUT) {                                   /* as lut_item: LUT：n 名称 / LUT: n name */
         hz_put(hz, &n, 'L'); hz_put(hz, &n, 'U'); hz_put(hz, &n, 'T'); hz_put(hz, &n, 0xFF1Au);
         en_w(e, &m, 0x3A54554Cu); en_put(e, &m, ' ');
-        if (!v || v > LUT_SLOTS) { hz_put(hz, &n, 0x5173u); en_w(e, &m, 0x0066664Fu); }      /* 关 / Off */
+        if (!v || v > LUT_SLOTS) { hz_put(hz, &n, CM_HANT ? 0x95DCu : 0x5173u); en_w(e, &m, 0x0066664Fu); }      /* 关 / Off */
         else {
             imenu_put_num(hz, &n, e, &m, v);
             u32 bit = 1u << v;
@@ -258,8 +385,8 @@ u32 zh_len=0u,en_len=0u;
 #endif
         }
     } else if (ext == IMENU_EXT_ASPECT) {
-        hz_put(hz, &n, 0x7167u); hz_put(hz, &n, 0x7247u); hz_put(hz, &n, 0x753Bu); hz_put(hz, &n, 0x5E45u);  /* 照片画幅 */
-        en_w(e, &m, 0x746F6850u); en_w(e, &m, 0x73612066u); en_w(e, &m, 0x74636570u);                         /* Photo aspect */
+        hz_put(hz, &n, 0x7167u); hz_put(hz, &n, 0x7247u); hz_put(hz, &n, CM_HANT ? 0x756Bu : 0x753Bu); hz_put(hz, &n, 0x5E45u);  /* 照片画幅 */
+        en_w(e, &m, 0x746F6850u); en_w(e, &m, 0x7361206Fu); en_w(e, &m, 0x74636570u);                         /* Photo aspect */
         hz_put(hz, &n, ' '); en_put(e, &m, ' ');
         if (v == 2u) { hz_put(hz, &n, '2'); hz_put(hz, &n, '.'); hz_put(hz, &n, '3'); hz_put(hz, &n, '3');
                        en_w(e, &m, 0x33332E32u); }
@@ -280,16 +407,17 @@ u32 zh_len=0u,en_len=0u;
                            en_w(e, &m, 0x494A5546u); en_put(e, &m, '4'); en_put(e, &m, '0'); en_put(e, &m, '0'); }
             else { hz_put(hz, &n, 'H'); hz_put(hz, &n, 'P'); hz_put(hz, &n, '5');
                    en_put(e, &m, 'H'); en_put(e, &m, 'P'); en_put(e, &m, '5'); }
-            hz_put(hz, &n, ' '); hz_put(hz, &n, 0x5F3Au); hz_put(hz, &n, 0x5EA6u);                          /* 强度 */
+            hz_put(hz, &n, ' '); hz_put(hz, &n, CM_HANT ? 0x5F37u : 0x5F3Au); hz_put(hz, &n, 0x5EA6u);                          /* 强度 */
             en_put(e, &m, ' ');
             imenu_put_num(hz, &n, e, &m, a44_strength(s->gfx_lvl[v]));
-        } else { hz_put(hz, &n, 0x5173u); en_w(e, &m, 0x0066664Fu); }                                          /* 关 / Off */
+        } else { hz_put(hz, &n, CM_HANT ? 0x95DCu : 0x5173u); en_w(e, &m, 0x0066664Fu); }                                          /* 关 / Off */
 #ifdef SOFT_FOCUS
     } else if (ext == IMENU_EXT_SOFT) {                           /* 柔光 白柔 中 / Soft focus White Mid */
         hz_put(hz, &n, 0x67D4u); hz_put(hz, &n, 0x5149u); hz_put(hz, &n, ' ');
         en_w(e, &m, 0x74666F53u); en_w(e, &m, 0x636F6620u); en_w(e, &m, 0x20207375u); m--;
         const u32 st = soft_style(s);
         soft_style_text(hz, &n, e, &m, st);
+        if (CM_HANT && !st && n && hz[n-1]==0x5173u) hz[n-1]=0x95DCu;
         if (st) { hz_put(hz, &n, ' '); en_put(e, &m, ' '); soft_level_text(hz, &n, e, &m, s->soft_lvl[st]); }
 #endif
     } else {
@@ -297,10 +425,12 @@ u32 zh_len=0u,en_len=0u;
         en_w(e, &m, 0x6E696B53u); en_put(e, &m, ' ');                                                         /* Skin */
         if (v == 1u) { hz_put(hz, &n, 0x5F31u); en_w(e, &m, 0x00776F4Cu); }          /* 弱 Low */
         else if (v == 2u) { hz_put(hz, &n, 0x4E2Du); en_w(e, &m, 0x0064694Du); }     /* 中 Mid */
-        else if (v == 3u) { hz_put(hz, &n, 0x5F3Au); en_w(e, &m, 0x68676948u); }    /* 强 High */
-        else { hz_put(hz, &n, 0x5173u); en_w(e, &m, 0x0066664Fu); }                  /* 关 Off */
+        else if (v == 3u) { hz_put(hz, &n, CM_HANT ? 0x5F37u : 0x5F3Au); en_w(e, &m, 0x68676948u); }    /* 强 High */
+        else { hz_put(hz, &n, CM_HANT ? 0x95DCu : 0x5173u); en_w(e, &m, 0x0066664Fu); }                  /* 关 Off */
     }
-    imenu_set_title(c, slot, hz, n, e, m);
+    u32 raw_name=(ext==IMENU_EXT_LUT && v && v<=LUT_SLOTS &&
+                  s->lut_names && (s->lut_named & (1u<<v)));
+    imenu_set_title(c,slot,hz,n,e,m,raw_name);
 }
 
 /* ---- carriers ---- */
@@ -473,7 +603,7 @@ IMG_FN static u32 imenu_ext_change(cm_t *c, custom_disp_state *s, u32 ext, u32 k
             if (!mode || !(s->lut_missing & (1u << mode))) break;
         }
         if (mode == s->lut_mode) return 0u;
-        lut_select91(c,s,mode,s->lut_str);
+        lut_preview_d9(c,s,mode,s->lut_str);
         return 1u;
     }
     if (ext == IMENU_EXT_GRAIN) {
@@ -564,7 +694,7 @@ IMG_FN static u32 imenu_ext_vui(cm_t *c, custom_disp_state *s, u32 kind, u32 *r)
         const u32 code = r[14] & 0xFFFFu;
         if (!imenu_is_ext(code) || !s->imenu_ext_f1) return IMENU_EXT_PASS;
         volatile u32 *e = (volatile u32 *)s->imenu_ext_f1 + 4u * (code - IMENU_EXT_FIRST);
-        e[2] = s->imenu_ext_pic + (c->hans ? IMENU_PIC_F1_ZH_0 : IMENU_PIC_F1_EN_0) + (code - IMENU_EXT_FIRST);
+        e[2] = s->imenu_ext_pic + (CM_JAPANESE ? IMENU_PIC_F1_JP_0 : CM_RUSSIAN ? IMENU_PIC_F1_RU_0 : CM_HANT ? IMENU_PIC_F1_HANT_0 : CM_HANS ? IMENU_PIC_F1_ZH_0 : IMENU_PIC_F1_EN_0) + (code - IMENU_EXT_FIRST);
         return (u32)e;
     }
     if (kind == 49u || (kind >= 50u && kind <= 53u)) {   /* OK, dials: take over on our cells */
@@ -600,6 +730,12 @@ IMG_FN static u32 imenu_ext_vui(cm_t *c, custom_disp_state *s, u32 kind, u32 *r)
     }
     if (kind == 54u) {                                    /* draw: r[4] = cell, r[5] = cell object, r[6] row, r[11] grid */
         u32 *obj = (u32 *)r[5];
+        if (obj && (u32)obj >= RAM_LO && (u32)obj < RAM_HI &&
+            obj[1] == 0xC1864820u && obj[2] == 13u &&
+            FW(u32 (*)(u32), 0x10456098u)(0x168Cu) == 1u) {
+            u32 sh = ogm_video_tile_shadow();
+            return sh ? sh : IMENU_EXT_PASS;
+        }
         const u32 ext = imenu_ext_at(s, r[4]);
         if (ext >= IMENU_EXT_COUNT) return IMENU_EXT_PASS;
         const u32 n = obj ? imenu_ext_list(c, s, ext, (const u32 *)obj[1], obj[2]) : 0u;
@@ -719,7 +855,7 @@ IMG_FN static void imenu_grain_cb0(u32 bot_idx, u32 top_idx)
         if (bot_idx >= s->imenu_strip_cnt) return;
         const u32 mode = s->imenu_strip_vals[bot_idx];
         if (mode != s->lut_mode) {
-            lut_select91(c,s,mode,s->lut_str);
+            lut_preview_d9(c,s,mode,s->lut_str);
 #ifdef IMENU_LUT2
             ((void (*)(void))(0x1038D57Au | 1u))();       /* B113: top row (strength) dims while OFF */
 #endif
@@ -749,7 +885,7 @@ IMG_FN static void imenu_grain_cb1(u32 bot_idx, u32 top_idx)
         volatile u32 *ld = (volatile u32 *)(s->imenu_strip_strs+80u);
         for (u32 i = 0; i < s->imenu_strip_cnt; ++i) ld[5u * i + 2u] = str;
         if (str != s->lut_str) {
-            lut_select91(c,s,s->lut_mode,str);
+            lut_preview_d9(c,s,s->lut_mode,str);
         }
         s->imenu_ext_changes++;
         imenu_ext_sync_cell(c, s, IMENU_EXT_LUT);
@@ -860,7 +996,7 @@ IMG_FN static void imenu_ext_strip_open(cm_t *c, custom_disp_state *s, u32 ext, 
             if (m && (s->lut_missing & (1u << m))) continue;
             if (m == cur_mode) cur = cnt;
             s->imenu_strip_vals[cnt] = (u8)m;
-            ids[cnt] = (u16)(s->imenu_ext_pic + (m ? IMENU_PIC_LUT_1 + m - 1u : IMENU_PIC_LUT_OFF));
+            ids[cnt] = (u16)(s->imenu_ext_pic + (m ? IMENU_PIC_LUT_1 + m - 1u : (CM_JAPANESE ? IMENU_PIC_LUT_OFF_JP : CM_RUSSIAN ? IMENU_PIC_LUT_OFF_RU : CM_HANT ? IMENU_PIC_LUT_OFF_HANT : CM_HANS ? IMENU_PIC_LUT_OFF_HANS : IMENU_PIC_LUT_OFF)));
             cnt++;
         }
     } else if (ext == IMENU_EXT_SKIN) {
@@ -868,7 +1004,7 @@ IMG_FN static void imenu_ext_strip_open(cm_t *c, custom_disp_state *s, u32 ext, 
         cnt = 4u;
         for (u32 lv = 0; lv < 4u; ++lv) {
             s->imenu_strip_vals[lv] = (u8)lv;
-            ids[lv] = (u16)(s->imenu_ext_pic + (c->hans ? IMENU_PIC_SK_ZH_0 : IMENU_PIC_SK_EN_0) + lv);
+            ids[lv] = (u16)(s->imenu_ext_pic + (CM_JAPANESE ? IMENU_PIC_SK_JP_0 : CM_RUSSIAN ? IMENU_PIC_SK_RU_0 : CM_HANT ? IMENU_PIC_SK_HANT_0 : CM_HANS ? (lv == 0u ? IMENU_PIC_SK_HANS_OFF : IMENU_PIC_SK_ZH_0) : IMENU_PIC_SK_EN_0) + lv);
         }
     }
     s->imenu_strip_cnt = cnt;
@@ -891,7 +1027,7 @@ IMG_FN static void imenu_ext_strip_open(cm_t *c, custom_disp_state *s, u32 ext, 
         *(volatile u32 *)(IMENU_STATE_BLK + 0x80u) = bot;
         *(volatile u32 *)(IMENU_STATE_BLK + 0x84u) = 0u;  /* bottom row clamp (1..6) */
         *(volatile u32 *)(IMENU_STATE_BLK + 0x88u) = 1u;  /* top row wrap (OFF / FUJI400 / HP5) */
-        ids[0] = (u16)(s->imenu_ext_pic + (c->hans ? IMENU_PIC_ST_OFF_ZH : IMENU_PIC_ST_OFF_EN));
+        ids[0] = (u16)(s->imenu_ext_pic + (CM_JAPANESE ? IMENU_PIC_ST_OFF_JP : CM_RUSSIAN ? IMENU_PIC_ST_OFF_RU : CM_HANT ? IMENU_PIC_ST_OFF_HANT : CM_HANS ? IMENU_PIC_ST_OFF_ZH : IMENU_PIC_ST_OFF_EN));
         ids[1] = (u16)(s->imenu_ext_pic + IMENU_PIC_ST_FUJI);
         ids[2] = (u16)(s->imenu_ext_pic + IMENU_PIC_ST_HP5);
         ((void (*)(u32))(0x103CD8D8u | 1u))(3u);          /* type 3 = 2-row strip (same as ISO) */
@@ -939,9 +1075,9 @@ IMG_FN static void imenu_ext_strip_open(cm_t *c, custom_disp_state *s, u32 ext, 
         *(volatile u32 *)(IMENU_STATE_BLK + 0x80u) = st ? s->soft_lvl[st] : 1u;
         *(volatile u32 *)(IMENU_STATE_BLK + 0x84u) = 0u;
         *(volatile u32 *)(IMENU_STATE_BLK + 0x88u) = 1u;
-        ids[0] = (u16)(s->imenu_ext_pic + (c->hans ? IMENU_PIC_ST_OFF_ZH : IMENU_PIC_ST_OFF_EN));
-        ids[1] = (u16)(s->imenu_ext_pic + (c->hans ? IMENU_PIC_ST_SF_W_ZH : IMENU_PIC_ST_SF_W_EN));
-        ids[2] = (u16)(s->imenu_ext_pic + (c->hans ? IMENU_PIC_ST_SF_B_ZH : IMENU_PIC_ST_SF_B_EN));
+        ids[0] = (u16)(s->imenu_ext_pic + (CM_JAPANESE ? IMENU_PIC_ST_OFF_JP : CM_RUSSIAN ? IMENU_PIC_ST_OFF_RU : CM_HANT ? IMENU_PIC_ST_OFF_HANT : CM_HANS ? IMENU_PIC_ST_OFF_ZH : IMENU_PIC_ST_OFF_EN));
+        ids[1] = (u16)(s->imenu_ext_pic + (CM_JAPANESE ? IMENU_PIC_ST_SF_W_JP : CM_RUSSIAN ? IMENU_PIC_ST_SF_W_RU : CM_HANS ? IMENU_PIC_ST_SF_W_ZH : IMENU_PIC_ST_SF_W_EN));
+        ids[2] = (u16)(s->imenu_ext_pic + (CM_JAPANESE ? IMENU_PIC_ST_SF_B_JP : CM_RUSSIAN ? IMENU_PIC_ST_SF_B_RU : CM_HANS ? IMENU_PIC_ST_SF_B_ZH : IMENU_PIC_ST_SF_B_EN));
         ((void (*)(u32))(0x103CD8D8u | 1u))(3u);
         ((void (*)(u32, u32, u32, u32, u32))(0x103D2040u | 1u))(
             s->imenu_strip_cbs[0], s->imenu_strip_cbs[1], s->imenu_strip_cbs[2],

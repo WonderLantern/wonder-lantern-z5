@@ -715,13 +715,13 @@ IMG_FN static void pxs_put_hex2(u16 *b, u32 *n, u32 v)
 IMG_FN static void pxs_set_slot(u16 *b, u32 n, u32 slot)
 {
     b[n] = 0u;
-    FW(set_fn, UTF16_SET)(b, slot, HANS_STYLE);
-    *(volatile u8 *)RUNTIME_STYLE = HANS_FONT;
+    d7_menu_set(b, slot, HANS_STYLE);
+    *(volatile u8 *)RUNTIME_STYLE = CM_RUSSIAN ? 16u : HANS_FONT;
 }
 
 IMG_FN static void pxs_put_title(u16 *b, u32 *n, u32 hans)
 {
-    if (hans) {
+    if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[(*n)++] = 0x30D4u; ((volatile u16 *)b)[(*n)++] = 0x30AFu; ((volatile u16 *)b)[(*n)++] = 0x30BBu; ((volatile u16 *)b)[(*n)++] = 0x30EBu; ((volatile u16 *)b)[(*n)++] = 0x30B7u; ((volatile u16 *)b)[(*n)++] = 0x30D5u; ((volatile u16 *)b)[(*n)++] = 0x30C8u; } else { ((volatile u16 *)b)[(*n)++] = 0x0421u; ((volatile u16 *)b)[(*n)++] = 0x0434u; ((volatile u16 *)b)[(*n)++] = 0x0432u; ((volatile u16 *)b)[(*n)++] = 0x0438u; ((volatile u16 *)b)[(*n)++] = 0x0433u; ((volatile u16 *)b)[(*n)++] = 0x0020u; ((volatile u16 *)b)[(*n)++] = 0x043Fu; ((volatile u16 *)b)[(*n)++] = 0x0438u; ((volatile u16 *)b)[(*n)++] = 0x043Au; ((volatile u16 *)b)[(*n)++] = 0x0441u; ((volatile u16 *)b)[(*n)++] = 0x0435u; ((volatile u16 *)b)[(*n)++] = 0x043Bu; ((volatile u16 *)b)[(*n)++] = 0x0435u; ((volatile u16 *)b)[(*n)++] = 0x0439u; } } else if (hans) {
         b[(*n)++] = 0x50CFu; b[(*n)++] = 0x7D20u; /* 像素 */
         b[(*n)++] = 0x4F4Du; b[(*n)++] = 0x79FBu; /* 位移 */
         b[(*n)++] = 0x62CDu; b[(*n)++] = 0x6444u; /* 拍摄 */
@@ -735,7 +735,7 @@ IMG_FN static void pxs_entry_label(cm_t *c)
 {
     u16 b[24];
     u32 n = 0u;
-    pxs_put_title(b, &n, c ? c->hans : 1u);
+    pxs_put_title(b, &n, CM_HANS);
     pxs_set_slot(b, n, PXS_SLOT_ENTRY);
 }
 
@@ -743,7 +743,7 @@ IMG_FN static void pxs_sub_labels(cm_t *c)
 {
     bt_t *bt = BTP(c);
     pxs_t *p = pxs_ensure(bt);
-    u32 hans = c ? c->hans : 1u;
+    u32 hans = CM_HANS;
     u32 st = p ? p->state : PXS_ST_IDLE;
     u32 shots = p ? pxs_shots_val(p->shots_idx) : 4u;
     u32 dsec = p ? pxs_delay_sec(p->delay_idx) : 2u;
@@ -753,46 +753,46 @@ IMG_FN static void pxs_sub_labels(cm_t *c)
     /* Row 0: Start / Stop */
     n = 0u;
     if (st == PXS_ST_ARMED || st == PXS_ST_RUNNING || st == PXS_ST_MERGING) {
-        if (hans) { b[n++] = 0x505Cu; b[n++] = 0x6B62u; b[n++] = 0x62CDu; b[n++] = 0x6444u; } /* 停止拍摄 */
+        if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30C6u; ((volatile u16 *)b)[n++] = 0x30A4u; ((volatile u16 *)b)[n++] = 0x30B7u; } else { ((volatile u16 *)b)[n++] = 0x041Eu; ((volatile u16 *)b)[n++] = 0x0441u; ((volatile u16 *)b)[n++] = 0x0442u; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x043Du; ((volatile u16 *)b)[n++] = 0x043Eu; ((volatile u16 *)b)[n++] = 0x0432u; ((volatile u16 *)b)[n++] = 0x0438u; ((volatile u16 *)b)[n++] = 0x0442u; ((volatile u16 *)b)[n++] = 0x044Cu; } } else if (hans) { b[n++] = 0x505Cu; b[n++] = 0x6B62u; b[n++] = 0x62CDu; b[n++] = 0x6444u; } /* 停止拍摄 */
         else { b[n++] = 'S'; b[n++] = 't'; b[n++] = 'o'; b[n++] = 'p'; }
     } else {
-        if (hans) { b[n++] = 0x5F00u; b[n++] = 0x59CBu; b[n++] = 0x62CDu; b[n++] = 0x6444u; } /* 开始拍摄 */
+        if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30B5u; ((volatile u16 *)b)[n++] = 0x30C4u; ((volatile u16 *)b)[n++] = 0x30A8u; ((volatile u16 *)b)[n++] = 0x30A4u; ((volatile u16 *)b)[n++] = 0x30ABu; ((volatile u16 *)b)[n++] = 0x30A4u; ((volatile u16 *)b)[n++] = 0x30B7u; } else { ((volatile u16 *)b)[n++] = 0x041Du; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x0447u; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x0442u; ((volatile u16 *)b)[n++] = 0x044Cu; ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x0441u; ((volatile u16 *)b)[n++] = 0x044Au; ((volatile u16 *)b)[n++] = 0x0451u; ((volatile u16 *)b)[n++] = 0x043Cu; ((volatile u16 *)b)[n++] = 0x043Au; ((volatile u16 *)b)[n++] = 0x0443u; } } else if (hans) { b[n++] = 0x5F00u; b[n++] = 0x59CBu; b[n++] = 0x62CDu; b[n++] = 0x6444u; } /* 开始拍摄 */
         else { b[n++] = 'S'; b[n++] = 't'; b[n++] = 'a'; b[n++] = 'r'; b[n++] = 't'; }
     }
     pxs_set_slot(b, n, PXS_SLOT_ROW0 + 0u);
 
     /* Row 1: Shots */
     n = 0u;
-    if (hans) { b[n++] = 0x5F20u; b[n++] = 0x6570u; b[n++] = 0xFF1Au; } /* 张数： */
+    if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30DEu; ((volatile u16 *)b)[n++] = 0x30A4u; ((volatile u16 *)b)[n++] = 0x30B9u; ((volatile u16 *)b)[n++] = 0x30A6u; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; } else { ((volatile u16 *)b)[n++] = 0x041Au; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x0434u; ((volatile u16 *)b)[n++] = 0x0440u; ((volatile u16 *)b)[n++] = 0x043Eu; ((volatile u16 *)b)[n++] = 0x0432u; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; } } else if (hans) { b[n++] = 0x5F20u; b[n++] = 0x6570u; b[n++] = 0xFF1Au; } /* 张数： */
     else { b[n++] = 'S'; b[n++] = 'h'; b[n++] = 'o'; b[n++] = 't'; b[n++] = 's'; b[n++] = ':'; b[n++] = ' '; }
     pxs_put_u(b, &n, shots);
     pxs_set_slot(b, n, PXS_SLOT_ROW0 + 1u);
 
     /* Row 2: Delay */
     n = 0u;
-    if (hans) { b[n++] = 0x5EF6u; b[n++] = 0x8FDFu; b[n++] = 0xFF1Au; } /* 延迟： */
+    if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30C7u; ((volatile u16 *)b)[n++] = 0x30A3u; ((volatile u16 *)b)[n++] = 0x30ECu; ((volatile u16 *)b)[n++] = 0x30A4u; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; } else { ((volatile u16 *)b)[n++] = 0x0417u; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x0434u; ((volatile u16 *)b)[n++] = 0x0435u; ((volatile u16 *)b)[n++] = 0x0440u; ((volatile u16 *)b)[n++] = 0x0436u; ((volatile u16 *)b)[n++] = 0x043Au; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; } } else if (hans) { b[n++] = 0x5EF6u; b[n++] = 0x8FDFu; b[n++] = 0xFF1Au; } /* 延迟： */
     else { b[n++] = 'D'; b[n++] = 'e'; b[n++] = 'l'; b[n++] = 'a'; b[n++] = 'y'; b[n++] = ':'; b[n++] = ' '; }
     pxs_put_u(b, &n, dsec);
-    if (hans) b[n++] = 0x79D2u; else b[n++] = 's'; /* 秒 / s */
+    if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x30D3u; ((volatile u16 *)b)[n++] = 0x30E7u; ((volatile u16 *)b)[n++] = 0x30A6u; } else { ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x0441u; } } else if (hans) b[n++] = 0x79D2u; else b[n++] = 's'; /* 秒 / s */
     pxs_set_slot(b, n, PXS_SLOT_ROW0 + 2u);
 
     /* Row 3: In-camera DNG merge toggle (4/8 true colour, X28: 16/24 high-res) */
     n = 0u;
     u32 mg = p ? (p->merge_on & 3u) : 0u;   /* X29: 0 off, 1 DNG, 2 JPG, 3 DNG+JPG */
-    if (hans) {
+    if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30B4u; ((volatile u16 *)b)[n++] = 0x30A6u; ((volatile u16 *)b)[n++] = 0x30BBu; ((volatile u16 *)b)[n++] = 0x30A4u; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; } else { ((volatile u16 *)b)[n++] = 0x0421u; ((volatile u16 *)b)[n++] = 0x0431u; ((volatile u16 *)b)[n++] = 0x043Eu; ((volatile u16 *)b)[n++] = 0x0440u; ((volatile u16 *)b)[n++] = 0x043Au; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; } } else if (hans) {
         b[n++] = 0x5408u; b[n++] = 0x6210u; b[n++] = 0xFF1Au;                 /* 合成： */
     } else {
         b[n++] = 'M'; b[n++] = 'e'; b[n++] = 'r'; b[n++] = 'g'; b[n++] = 'e'; b[n++] = ':'; b[n++] = ' ';
     }
     if (!mg) {
-        if (hans) { b[n++] = 0x5173u; }                                          /* 关 */
+        if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30AAu; ((volatile u16 *)b)[n++] = 0x30D5u; } else { ((volatile u16 *)b)[n++] = 0x0412u; ((volatile u16 *)b)[n++] = 0x044Bu; ((volatile u16 *)b)[n++] = 0x043Au; ((volatile u16 *)b)[n++] = 0x043Bu; ((volatile u16 *)b)[n++] = 0x002Eu; } } else if (hans) { b[n++] = 0x5173u; }                                          /* 关 */
         else { b[n++] = 'O'; b[n++] = 'F'; b[n++] = 'F'; }
     } else {
         if (mg & 1u) { b[n++] = 'D'; b[n++] = 'N'; b[n++] = 'G'; }
         if (mg == 3u) b[n++] = '+';
         if (mg & 2u) { b[n++] = 'J'; b[n++] = 'P'; b[n++] = 'G'; }
         if (shots > 8u) {                                                        /* X28: （4800万）/（9600万） */
-            if (hans) {
+            if (CM_RUSSIAN || CM_JAPANESE) { b[n++] = ' '; b[n++] = '('; if (shots >= 24u) { b[n++] = '9'; b[n++] = '6'; } else { b[n++] = '4'; b[n++] = '8'; } if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x004Du; ((volatile u16 *)b)[n++] = 0x0050u; ((volatile u16 *)b)[n++] = 0x0029u; } else { ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x041Cu; ((volatile u16 *)b)[n++] = 0x043Fu; ((volatile u16 *)b)[n++] = 0x0029u; } } else if (hans) {
                 b[n++] = 0xFF08u;
                 if (shots >= 24u) { b[n++] = '9'; b[n++] = '6'; } else { b[n++] = '4'; b[n++] = '8'; }
                 b[n++] = '0'; b[n++] = '0'; b[n++] = 0x4E07u; b[n++] = 0xFF09u;
@@ -808,17 +808,17 @@ IMG_FN static void pxs_sub_labels(cm_t *c)
     /* Row 4: Status */
     n = 0u;
     if (p && (p->card_status & PXS_WAITING)) {
-        if (hans) { b[n++]=0x7B49u; b[n++]=0x5F85u; b[n++]=0x5199u; b[n++]=0x5361u; }
+        if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30ABu; ((volatile u16 *)b)[n++] = 0x30FCu; ((volatile u16 *)b)[n++] = 0x30C9u; ((volatile u16 *)b)[n++] = 0x30CBu; ((volatile u16 *)b)[n++] = 0x30ADu; ((volatile u16 *)b)[n++] = 0x30EDu; ((volatile u16 *)b)[n++] = 0x30AFu; } else { ((volatile u16 *)b)[n++] = 0x0417u; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x043Fu; ((volatile u16 *)b)[n++] = 0x0438u; ((volatile u16 *)b)[n++] = 0x0441u; ((volatile u16 *)b)[n++] = 0x044Cu; ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x043Du; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x043Au; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x0440u; ((volatile u16 *)b)[n++] = 0x0442u; ((volatile u16 *)b)[n++] = 0x0443u; } } else if (hans) { b[n++]=0x7B49u; b[n++]=0x5F85u; b[n++]=0x5199u; b[n++]=0x5361u; }
         else { b[n++]='W'; b[n++]='r'; b[n++]='i'; b[n++]='t'; b[n++]='i'; b[n++]='n'; b[n++]='g'; }
     } else if (st == PXS_ST_DONE && (p->card_status & PXS_TIMEOUT)) {
-        if (hans) { b[n++]=0x5B8Cu; b[n++]=0x6210u; b[n++]=' '; b[n++]=0x8BF7u; b[n++]=0x67E5u; b[n++]=0x5361u; }
+        if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30ABu; ((volatile u16 *)b)[n++] = 0x30FCu; ((volatile u16 *)b)[n++] = 0x30C9u; ((volatile u16 *)b)[n++] = 0x30ABu; ((volatile u16 *)b)[n++] = 0x30AFu; ((volatile u16 *)b)[n++] = 0x30CBu; ((volatile u16 *)b)[n++] = 0x30F3u; } else { ((volatile u16 *)b)[n++] = 0x041Fu; ((volatile u16 *)b)[n++] = 0x0440u; ((volatile u16 *)b)[n++] = 0x043Eu; ((volatile u16 *)b)[n++] = 0x0432u; ((volatile u16 *)b)[n++] = 0x0435u; ((volatile u16 *)b)[n++] = 0x0440u; ((volatile u16 *)b)[n++] = 0x044Cu; ((volatile u16 *)b)[n++] = 0x0442u; ((volatile u16 *)b)[n++] = 0x0435u; ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x043Au; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x0440u; ((volatile u16 *)b)[n++] = 0x0442u; ((volatile u16 *)b)[n++] = 0x0443u; } } else if (hans) { b[n++]=0x5B8Cu; b[n++]=0x6210u; b[n++]=' '; b[n++]=0x8BF7u; b[n++]=0x67E5u; b[n++]=0x5361u; }
         else { b[n++]='C'; b[n++]='h'; b[n++]='e'; b[n++]='c'; b[n++]='k'; b[n++]=' '; b[n++]='c'; b[n++]='a'; b[n++]='r'; b[n++]='d'; }
     } else if (st == PXS_ST_MERGING && p) {
-        if (hans) { b[n++] = 0x5408u; b[n++] = 0x6210u; b[n++] = 0x4E2Du; b[n++] = ' '; } /* 合成中  */
+        if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30B7u; ((volatile u16 *)b)[n++] = 0x30E7u; ((volatile u16 *)b)[n++] = 0x30EAu; ((volatile u16 *)b)[n++] = 0x30C1u; ((volatile u16 *)b)[n++] = 0x30E5u; ((volatile u16 *)b)[n++] = 0x30A6u; ((volatile u16 *)b)[n++] = 0x0020u; } else { ((volatile u16 *)b)[n++] = 0x041Eu; ((volatile u16 *)b)[n++] = 0x0431u; ((volatile u16 *)b)[n++] = 0x0440u; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x0431u; ((volatile u16 *)b)[n++] = 0x043Eu; ((volatile u16 *)b)[n++] = 0x0442u; ((volatile u16 *)b)[n++] = 0x043Au; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x0020u; } } else if (hans) { b[n++] = 0x5408u; b[n++] = 0x6210u; b[n++] = 0x4E2Du; b[n++] = ' '; } /* 合成中  */
         else { b[n++] = 'D'; b[n++] = 'N'; b[n++] = 'G'; b[n++] = ' '; }
         pxs_put_u(b, &n, p->merge_pct); b[n++] = '%';
     } else if (st == PXS_ST_DONE && p) {
-        if (hans) { b[n++] = 0x5B8Cu; b[n++] = 0x6210u; b[n++] = 0xFF1Au; } /* 完成： */
+        if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30ABu; ((volatile u16 *)b)[n++] = 0x30F3u; ((volatile u16 *)b)[n++] = 0x30EAu; ((volatile u16 *)b)[n++] = 0x30E7u; ((volatile u16 *)b)[n++] = 0x30A6u; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; } else { ((volatile u16 *)b)[n++] = 0x0413u; ((volatile u16 *)b)[n++] = 0x043Eu; ((volatile u16 *)b)[n++] = 0x0442u; ((volatile u16 *)b)[n++] = 0x043Eu; ((volatile u16 *)b)[n++] = 0x0432u; ((volatile u16 *)b)[n++] = 0x043Eu; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; } } else if (hans) { b[n++] = 0x5B8Cu; b[n++] = 0x6210u; b[n++] = 0xFF1Au; } /* 完成： */
         else { b[n++] = 'D'; b[n++] = 'o'; b[n++] = 'n'; b[n++] = 'e'; b[n++] = ':'; b[n++] = ' '; }
         if (p->dng_num) {
             b[n++] = 'D'; b[n++] = 'N'; b[n++] = 'G'; b[n++] = ' ';
@@ -829,18 +829,18 @@ IMG_FN static void pxs_sub_labels(cm_t *c)
             pxs_put_u(b, &n, p->shots_done); b[n++] = '/'; pxs_put_u(b, &n, p->shots);
         }
     } else if (st == PXS_ST_ERR && p) {
-        if (hans) { b[n++] = 0x5931u; b[n++] = 0x8D25u; b[n++] = 0xFF1Au; } /* 失败： */
+        if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30A8u; ((volatile u16 *)b)[n++] = 0x30E9u; ((volatile u16 *)b)[n++] = 0x30FCu; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; } else { ((volatile u16 *)b)[n++] = 0x041Eu; ((volatile u16 *)b)[n++] = 0x0448u; ((volatile u16 *)b)[n++] = 0x0438u; ((volatile u16 *)b)[n++] = 0x0431u; ((volatile u16 *)b)[n++] = 0x043Au; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; } } else if (hans) { b[n++] = 0x5931u; b[n++] = 0x8D25u; b[n++] = 0xFF1Au; } /* 失败： */
         else { b[n++] = 'E'; b[n++] = 'r'; b[n++] = 'r'; b[n++] = ':'; b[n++] = ' '; }
         pxs_put_u(b, &n, p->shots_done); b[n++] = '/'; pxs_put_u(b, &n, p->shots);
         b[n++] = ' '; b[n++] = 'E'; pxs_put_hex2(b, &n, p->err_code);
     } else if (st == PXS_ST_ARMED) {
-        if (hans) { b[n++] = 0x7B49u; b[n++] = 0x5F85u; b[n++] = 0x4E2Du; } /* 等待中 */
+        if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30BFu; ((volatile u16 *)b)[n++] = 0x30A4u; ((volatile u16 *)b)[n++] = 0x30ADu; } else { ((volatile u16 *)b)[n++] = 0x041Eu; ((volatile u16 *)b)[n++] = 0x0436u; ((volatile u16 *)b)[n++] = 0x0438u; ((volatile u16 *)b)[n++] = 0x0434u; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x043Du; ((volatile u16 *)b)[n++] = 0x0438u; ((volatile u16 *)b)[n++] = 0x0435u; } } else if (hans) { b[n++] = 0x7B49u; b[n++] = 0x5F85u; b[n++] = 0x4E2Du; } /* 等待中 */
         else { b[n++] = 'A'; b[n++] = 'r'; b[n++] = 'm'; b[n++] = 'e'; b[n++] = 'd'; }
     } else if (st == PXS_ST_RUNNING) {
-        if (hans) { b[n++] = 0x8FD0u; b[n++] = 0x884Cu; b[n++] = 0x4E2Du; } /* 运行中 */
+        if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30B5u; ((volatile u16 *)b)[n++] = 0x30C4u; ((volatile u16 *)b)[n++] = 0x30A8u; ((volatile u16 *)b)[n++] = 0x30A4u; } else { ((volatile u16 *)b)[n++] = 0x0421u; ((volatile u16 *)b)[n++] = 0x044Au; ((volatile u16 *)b)[n++] = 0x0451u; ((volatile u16 *)b)[n++] = 0x043Cu; ((volatile u16 *)b)[n++] = 0x043Au; ((volatile u16 *)b)[n++] = 0x0430u; } } else if (hans) { b[n++] = 0x8FD0u; b[n++] = 0x884Cu; b[n++] = 0x4E2Du; } /* 运行中 */
         else { b[n++] = 'R'; b[n++] = 'u'; b[n++] = 'n'; b[n++] = 'n'; b[n++] = 'i'; b[n++] = 'n'; b[n++] = 'g'; }
     } else {
-        if (hans) { b[n++] = 0x72B6u; b[n++] = 0x6001u; b[n++] = 0xFF1Au; b[n++] = 0x5C31u; b[n++] = 0x7EEAu; } /* 状态：就绪 */
+        if (CM_RUSSIAN || CM_JAPANESE) { if (CM_JAPANESE) { ((volatile u16 *)b)[n++] = 0x30B8u; ((volatile u16 *)b)[n++] = 0x30E7u; ((volatile u16 *)b)[n++] = 0x30A6u; ((volatile u16 *)b)[n++] = 0x30BFu; ((volatile u16 *)b)[n++] = 0x30A4u; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x30B8u; ((volatile u16 *)b)[n++] = 0x30E5u; ((volatile u16 *)b)[n++] = 0x30F3u; ((volatile u16 *)b)[n++] = 0x30D3u; ((volatile u16 *)b)[n++] = 0x004Fu; ((volatile u16 *)b)[n++] = 0x004Bu; } else { ((volatile u16 *)b)[n++] = 0x0421u; ((volatile u16 *)b)[n++] = 0x0442u; ((volatile u16 *)b)[n++] = 0x0430u; ((volatile u16 *)b)[n++] = 0x0442u; ((volatile u16 *)b)[n++] = 0x0443u; ((volatile u16 *)b)[n++] = 0x0441u; ((volatile u16 *)b)[n++] = 0x003Au; ((volatile u16 *)b)[n++] = 0x0020u; ((volatile u16 *)b)[n++] = 0x0433u; ((volatile u16 *)b)[n++] = 0x043Eu; ((volatile u16 *)b)[n++] = 0x0442u; ((volatile u16 *)b)[n++] = 0x043Eu; ((volatile u16 *)b)[n++] = 0x0432u; ((volatile u16 *)b)[n++] = 0x043Eu; } } else if (hans) { b[n++] = 0x72B6u; b[n++] = 0x6001u; b[n++] = 0xFF1Au; b[n++] = 0x5C31u; b[n++] = 0x7EEAu; } /* 状态：就绪 */
         else { b[n++] = 'R'; b[n++] = 'e'; b[n++] = 'a'; b[n++] = 'd'; b[n++] = 'y'; }
     }
     pxs_set_slot(b, n, PXS_SLOT_ROW0 + 4u);
@@ -965,8 +965,9 @@ IMG_FN static void pxs_show(cm_t *c, u32 refresh)
     u32 n = 0u;
     pxs_entry_label(c);
     pxs_sub_labels(c);
-    pxs_put_title(b, &n, c ? c->hans : 1u);
+    pxs_put_title(b, &n, CM_HANS);
     pxs_set_slot(b, n, SLOT_TITLE_V);
+    if (c->title) ((volatile u32 *)c->title)[1] = 3u; /* LP/PXS title slots always UTF-16. */
     c->title_slot = SLOT_TITLE_V;
     /* X17 (user 2026-12-09: shot count showed 1/3/4/8 and "8" took 16): the light REFRESH redraw showed the
      * previous text clipped to its old width. Reopen the page every time, as 定时B门 bt_show does (camera-OK). */

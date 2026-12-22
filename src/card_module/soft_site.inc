@@ -183,7 +183,8 @@ IMG_FN static void soft_style_text(u16 *hz, u32 *n, char *e, u32 *m, u32 st)
     if (!st) { hz_put(hz, n, 0x5173u); en_w(e, m, 0x0066664Fu); return; }          /* 关 / Off */
     hz_put(hz, n, st == 2u ? 0x9ED1u : 0x767Du); hz_put(hz, n, 0x67D4u);              /* 白柔 / 黑柔 */
     if (st == 2u) { en_w(e, m, 0x63616C42u); en_put(e, m, 'k'); }                     /* Black */
-    else { en_w(e, m, 0x74696857u); en_put(e, m, 'e'); }                              /* White */
+    else { en_w(e, m, 0x74696857u); en_put(e, m, 'e'); }
+    if (CM_RUSSIAN || CM_JAPANESE) { en_w(e, m, 0x73694D20u); en_put(e, m, 't'); }                              /* White */
 }
 
 IMG_FN static void soft_level_text(u16 *hz, u32 *n, char *e, u32 *m, u32 lv)

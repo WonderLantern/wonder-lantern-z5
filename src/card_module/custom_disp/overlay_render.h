@@ -3,6 +3,7 @@
 #include "aspect_mask.h"
 #include "pxs_overlay.h"   /* X20 */
 #include "boot_anim.h"
+#include "j3.h"
 #define Z5_WALK_FIRST_RETURN  0x1030D8B5u
 #define Z5_WALK_SECOND_RETURN 0x1030D8DFu
 #define Z5_WALK_THIRD_RETURN  0x1030D8F9u
@@ -216,12 +217,14 @@ static u32 overlay_source_paint_impl(u32 object)
     } else {
         painted = (!mask_only && (flags & 2u)) ? level_paint() : 1u;
         aspect_mask_paint(s, mapped, width, height);   /* A74: 4:3 live-view mask (LCD); A79: EVF too */
-        pxs_box_paint(mapped, width, height);          /* X20: pixel-shift merge box */
+        if (!mask_only) fd_draw(s->fd, mapped, width, height);
+    pxs_box_paint(mapped, width, height);          /* X20: pixel-shift merge box */
         if (mask_only) s->mask_only_paints++;
     }
 #else
     u32 painted = (!mask_only && (flags & 2u)) ? level_paint() : 1u;
     aspect_mask_paint(s, mapped, width, height);   /* A74: 4:3 live-view mask (LCD); A79: EVF too */
+    if (!mask_only) fd_draw(s->fd, mapped, width, height);
     pxs_box_paint(mapped, width, height);          /* X20: pixel-shift merge box */
     if (mask_only) s->mask_only_paints++;
 #endif

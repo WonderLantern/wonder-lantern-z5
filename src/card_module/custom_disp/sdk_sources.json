@@ -6,7 +6,7 @@
   "include/z5/image.h": "480caa0d0ef9aed1c5cd0d656ccb9d9e50f5fe1b78d437a7fc1d8041bfba4e52",
   "include/z5/log.h": "a74f407f6dd8397e2a4b3259bc6e64f9a5095d5e31747fd18ce0541a0262f799",
   "include/z5/module.h": "971afd0f1bbec81e3255c0387962c79fdb21d18ef12cddea1a10cf0e1b6ceca3",
-  "include/z5/state.h": "4dac71489941bdecb94ec476db562475140c4da0bb6d0d375b6428dc3ea25de5",
+  "include/z5/state.h": "4dd3783a346e462bf20b99bbe8e80b749e0ff7734ac948c7edfb43778dc82ebd",
   "include/z5/str.h": "a929df4f8c36526076c526d04d6396c73f0de65c1b2eda092973f620fa5f21a4",
   "include/z5/svc.h": "7fd0cd088d0d874ba6e1a7d28e0d8f7f525b6a16b226ffbf46ed6a0f5fdef2f3",
   "include/z5/task.h": "bff641031a9425f9e45edc404c6797830308c1cff5a308f025be547250e7d65e",

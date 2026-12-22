@@ -224,7 +224,7 @@ IMG_FN static void a43_watch(cm_t *c)      /* module task, every 50 ms: follow t
 
 IMG_FN static void a43_row_kind(volatile u32 *r, u32 hans)
 {
-    if (r) r[4] = (r[4] & ~(F_ASCII | F_UTF16)) | (hans ? F_UTF16 : F_ASCII);
+    if (r) r[4] = (r[4] & ~(F_ASCII | F_UTF16)) | ((hans || CM_RUSSIAN || CM_JAPANESE) ? F_UTF16 : F_ASCII);
 }
 
 IMG_FN static void a43_hz_name(u16 *b, u32 *n)  /* 照片画幅 */
@@ -254,6 +254,22 @@ IMG_FN static void a43_en_ratio(char *b, u32 *n, u32 r)
     else en_w(b, n, 0x0066664Fu);                                 /* "Off" */
 }
 
+IMG_FN static void a43_entry_caption(u32 sel)
+{
+    u32 n=0;
+    if (CM_HANS) {
+        u16 b[16];
+        a43_hz_name(b,&n); hz_put(b,&n,0xFF1Au); a43_hz_ratio(b,&n,sel);
+        b[n]=0; d7_menu_set(b,A43_SLOT_ENTRY,HANS_STYLE);
+        *(volatile u8 *)RUNTIME_STYLE=HANS_FONT;
+    } else {
+        char b[28];
+        en_w(b,&n,0x746F6850u); en_w(b,&n,0x7361206Fu); en_w(b,&n,0x74636570u); en_w(b,&n,0x0000203Au);
+        a43_en_ratio(b,&n,sel);
+        b[n]=0; d2_ascii_set(b,A43_SLOT_ENTRY,0u);
+    }
+}
+
 IMG_FN static void a43_labels(cm_t *c)
 {
     bt_t *t = BTP(c);
@@ -261,6 +277,7 @@ IMG_FN static void a43_labels(cm_t *c)
     if (!t || t->a43_status != 1u) return;
     sel = t->a43_sel;
     a43_row_kind((volatile u32 *)t->a43_entry_row, hans);
+    a43_entry_caption(sel);
     if (t->a43_hdr) {
         const volatile u32 *h = (const volatile u32 *)t->a43_hdr;
         u32 *rows = (u32 *)h[3];
@@ -268,40 +285,35 @@ IMG_FN static void a43_labels(cm_t *c)
     }
     if (hans) {
         u16 b[16];
-        n = 0; a43_hz_name(b, &n); hz_put(b, &n, 0xFF1Au); a43_hz_ratio(b, &n, sel);
-        b[n] = 0; FW(set_fn, UTF16_SET)(b, A43_SLOT_ENTRY, HANS_STYLE);
 #ifdef B2_LVSZ
         for (r = 0; r < 4u; r++) {
             u32 rv = r == 2u ? 3u : r == 3u ? 2u : r;
             n = 0; if (sel == rv) { hz_put(b, &n, '*'); hz_put(b, &n, ' '); }
             a43_hz_ratio(b, &n, rv);
-            b[n] = 0; FW(set_fn, UTF16_SET)(b, A43_SLOT_ROW + r, HANS_STYLE);
+            b[n] = 0; d7_menu_set(b, A43_SLOT_ROW + r, HANS_STYLE);
         }
 #else
         for (r = 0; r < 3u; r++) {
             n = 0; if (sel == r) { hz_put(b, &n, '*'); hz_put(b, &n, ' '); }
             a43_hz_ratio(b, &n, r);
-            b[n] = 0; FW(set_fn, UTF16_SET)(b, A43_SLOT_ROW + r, HANS_STYLE);
+            b[n] = 0; d7_menu_set(b, A43_SLOT_ROW + r, HANS_STYLE);
         }
 #endif
         *(volatile u8 *)RUNTIME_STYLE = HANS_FONT;
     } else {
         char b[28];
-        n = 0; en_w(b, &n, 0x746F6850u); en_w(b, &n, 0x7361206Fu); en_w(b, &n, 0x74636570u); en_w(b, &n, 0x0000203Au);
-        a43_en_ratio(b, &n, sel);                                  /* "Photo aspect: Off / 4:3 / 5:4 / 2.33:1" */
-        b[n] = 0; FW(set_fn, ASCII_SET)(b, A43_SLOT_ENTRY, 0u);
 #ifdef B2_LVSZ
         for (r = 0; r < 4u; r++) {
             u32 rv = r == 2u ? 3u : r == 3u ? 2u : r;
             n = 0; if (sel == rv) en_w(b, &n, 0x0000202Au);
             a43_en_ratio(b, &n, rv);
-            b[n] = 0; FW(set_fn, ASCII_SET)(b, A43_SLOT_ROW + r, 0u);
+            b[n] = 0; d2_ascii_set(b, A43_SLOT_ROW + r, 0u);
         }
 #else
         for (r = 0; r < 3u; r++) {
             n = 0; if (sel == r) en_w(b, &n, 0x0000202Au);
             a43_en_ratio(b, &n, r);
-            b[n] = 0; FW(set_fn, ASCII_SET)(b, A43_SLOT_ROW + r, 0u);
+            b[n] = 0; d2_ascii_set(b, A43_SLOT_ROW + r, 0u);
         }
 #endif
     }
@@ -314,19 +326,19 @@ IMG_FN static u32 a43_entry_ok(u32 a0, u32 a1, u32 a2, u32 a3)
     if (!c || !BTP(c) || !BTP(c)->a43_hdr) return 0;
     c->hans = CM_HANS;                         /* the photo menu does not pass through refresh_labels */
     a43_labels(c);
-    if (c->title) ((volatile u32 *)c->title)[1] = c->hans ? 3u : 2u;
+    if (c->title) ((volatile u32 *)c->title)[1] = (c->hans || CM_RUSSIAN || CM_JAPANESE) ? 3u : 2u;
     if (c->hans) {
         u16 b[8];
         u32 n = 0;
         a43_hz_name(b, &n); b[n] = 0;
-        FW(set_fn, UTF16_SET)(b, SLOT_TITLE_V, HANS_STYLE);
+        d7_menu_set(b, SLOT_TITLE_V, HANS_STYLE);
         *(volatile u8 *)RUNTIME_STYLE = HANS_FONT;
     } else {
         char e[16];
         u32 n = 0;
         en_w(e, &n, 0x746F6850u); en_w(e, &n, 0x7361206Fu); en_w(e, &n, 0x74636570u);   /* "Photo aspect" */
         e[n] = 0;
-        FW(set_fn, ASCII_SET)(e, SLOT_TITLE_V, 0u);
+        d2_ascii_set(e, SLOT_TITLE_V, 0u);
     }
     c->title_slot = SLOT_TITLE_V;
     ((volatile u32 *)PAGE0)[10] = BTP(c)->a43_hdr;

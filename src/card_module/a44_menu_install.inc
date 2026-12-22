@@ -63,14 +63,14 @@ static void a44_install_menu(cm_t *c, u32 *title, u32 first_map)
     u32 film_page = a44_build_page(title, first_map, film, sizeof(film) / sizeof(film[0]),
                                   A44_FIRST_SLOT, A44_FIRST_ID, img_addr(c, a44_return));
     if (!film_page) return;
-    FW(set_fn, UTF16_SET)((const u16 *)u"关闭", A44_FIRST_SLOT, HANS_STYLE);
-    FW(set_fn, UTF16_SET)((const u16 *)u"FUJI400", A44_FIRST_SLOT + 1u, HANS_STYLE);
-    FW(set_fn, UTF16_SET)((const u16 *)u"HP5", A44_FIRST_SLOT + 2u, HANS_STYLE);
+    d7_menu_set((const u16 *)u"关闭", A44_FIRST_SLOT, HANS_STYLE);
+    d7_menu_set((const u16 *)u"FUJI400", A44_FIRST_SLOT + 1u, HANS_STYLE);
+    d7_menu_set((const u16 *)u"HP5", A44_FIRST_SLOT + 2u, HANS_STYLE);
     for (u32 i = 0; i < A44_STRENGTHS; ++i) {
         u16 text[2];
         text[0] = (u16)('1' + i);
         text[1] = 0;
-        FW(set_fn, UTF16_SET)(text, A44_LEVEL_FIRST_SLOT + i, HANS_STYLE);
+        d7_menu_set(text, A44_LEVEL_FIRST_SLOT + i, HANS_STYLE);
     }
     A44_LOG(c)[8] = film_page;
     A44_LOG(c)[13] = level_page;

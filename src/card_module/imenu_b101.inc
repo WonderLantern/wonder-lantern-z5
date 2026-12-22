@@ -43,18 +43,28 @@ IMG_FN static u32 imenu_badge_overlaps(u32 kind, const u32 *r, const s32_v *d)
     return b[0] < d[0] + d[2] && d[0] < b[0] + b[2] && b[1] < d[1] + d[3] && d[1] < b[1] + b[3];
 }
 
+/* D13: the f1 grid (menu application, page 0x185 on top of the page stack) */
+IMG_FN static u32 imenu_f1_grid(const custom_disp_state *s)
+{
+    if (*(const volatile u8 *)VUI_APP != 1u || !s->imenu_events) return 0u;
+    const u32 page = ((u32 (*)(void))(0x10451F3Eu | 1u))();
+    return page >= RAM_LO && page < RAM_HI && !(page & 3u) && *(const volatile u16 *)(page + 2u) == 0x185u;
+}
+
 IMG_FN static void imenu_badge_render(cm_t *c, u32 kind, const u32 *r)
 {
     custom_disp_state *s = (custom_disp_state *)c->custom_state;
     if (!s || !s->imenu_path[0] || *(const volatile u8 *)VUI_TARGET != VUI_TARGET_OSD) return;
     if (kind == VUI_K_KEY || kind == VUI_K_SETTER || kind > VUI_K_FILL) return;   /* drawing calls only */
+    const u32 f1 = imenu_f1_grid(s), page = f1 ? s->imenu_f1_page : s->imenu_page;
     const u32 grip = c->vui_lk ? c->vui_lk & 255u : (c->vui ? FW(read_fn,VUI_ORI_GET)(0u) : 0u);
-    const u32 ori = c->vui && (grip == 1u || grip == 2u) ? grip : 0u;
+    const u32 ori = !f1 && c->vui && (grip == 1u || grip == 2u) ? grip : 0u;
     const s32_v x = 18, y = ori ? 681 : 441;
-    const u32 stamp = 0x100u | (ori << 4) | s->imenu_page;
+    const u32 stamp = 0x100u | (f1 << 9) | (ori << 4) | page;
     const u32 now = *(volatile u32 *)CM_MS_CLOCK;
     s32_v d[4];
-    if (!imenu_main_grid() || (s->imenu_badge && (s->imenu_badge & 0x30u) != (ori << 4))) {
+    if ((s->imenu_badge & 0x200u) && !f1) s->imenu_badge = 0u;   /* the menu repaints the whole page on leaving f1 */
+    if (!f1 && (!imenu_main_grid() || (s->imenu_badge && (s->imenu_badge & 0x30u) != (ori << 4)))) {
         if (s->imenu_badge) {
             const u32 old = (s->imenu_badge >> 4) & 3u;
             vui_prim(c, VUI_CLEAR_FN, old, x, old ? 681 : 441, 48, 26, 0u);
@@ -68,7 +78,7 @@ IMG_FN static void imenu_badge_render(cm_t *c, u32 kind, const u32 *r)
     if (s->imenu_badge == stamp && now - s->imenu_badge_ms < IMENU_BADGE_REFRESH_MS) return;
     s->imenu_badge_ms = now;
     vui_prim(c, VUI_RECT_FN, ori, x, y, 48, 26, 0x202020FFu);
-    if (s->imenu_page) imenu_badge_2(c, ori, x, y);
+    if (page) imenu_badge_2(c, ori, x, y);
     else imenu_badge_1(c, ori, x, y);
     s->imenu_badge = stamp;
 }
