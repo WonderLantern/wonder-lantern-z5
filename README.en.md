@@ -78,7 +78,7 @@ From the **[C140 release page](https://github.com/WonderLantern/wonder-lantern-z
 ## Steps
 
 1. Run `Z5Extensions-EN.exe`, choose the official `Z_5_0150.bin`; a result folder is created.
-2. **Flash the firmware** (required when upgrading from B113 or older): full battery, remove third-party lenses, put only `EG165050.BIN` in the root of the card in slot 1, Setup menu → Firmware version → Update, then power off and delete `EG165050.BIN` from the card.
+2. **Flash the firmware** (required when upgrading from B113 or older): full battery, remove third-party lenses, put only `EG165050.BIN` in the root of the card in slot 1, Setup menu → Firmware version → Update; the update screen shows **A 1.50 → A 1.50**; this is normal (the file contains MAIN only and the version number is unchanged), select Yes. Then power off and delete `EG165050.BIN` from the card.
 3. **Copy to the card root (slot 1)**: `Z5APP.BIN` and the whole `LUT` folder.
 4. **New cards only** (no `SHUTTER` folder yet): also copy `SHUTTER` and `Z5LOG` from `new-card-only`. On a card that already has `SHUTTER`, do not copy it; it holds your settings and sounds.
 5. Merge pixel shift shots with `Z5PixelShiftMerge.exe`: drag the photo folder in, sets are grouped automatically, choose the formats and start (FX, 14-bit, uncompressed NEF only).
