@@ -168,6 +168,6 @@ Use `EG165050.BIN` inside the installer's `restore-stock-MAIN` folder (SHA-256 `
 
 ## Credits & licence
 
-Released under the MIT Licence; see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md). Embedded CJK glyphs are converted from Google Noto Sans CJK SC (SIL OFL 1.1, `licenses/OFL-Noto-CJK.txt`). Starter LUTs 1–9 come from NextZ5 (MIT, `licenses/LUT-NextZ5-MIT.txt`). `src/z5mod-sdk/` comes from z5mod (MIT).
+From 2026-12-23, project-owned code and documentation that the maintainers have the right to license are offered under the [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use, including paid redistribution, paid firmware installation and commercial photography using this software, is not granted; permitted uses and exceptions are defined in the licence. Earlier MIT-licensed versions, separately licensed contributions and third-party materials retain their original terms. See [NOTICE.md](NOTICE.md). Embedded CJK glyphs are converted from Google Noto Sans CJK SC (SIL OFL 1.1, `licenses/OFL-Noto-CJK.txt`). Starter LUTs 1–9 come from NextZ5 (MIT, `licenses/LUT-NextZ5-MIT.txt`). `src/z5mod-sdk/` comes from z5mod (MIT).
 
 Thanks to [z5mod](https://github.com/youyli03/z5mod), [NextZ5](https://github.com/11ly322/nextz5-fw), [wonder-lantern-z30](https://github.com/WonderLantern/wonder-lantern-z30), [z7ii-extensions](https://github.com/JKWTCN/z7ii-extensions), [WonderLantern-z6](https://github.com/WonderLantern/WonderLantern-z6), and [z7-qemu](https://github.com/WonderLantern/z7-qemu) / [z6-qemu](https://github.com/WonderLantern/z6-qemu).
