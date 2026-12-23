@@ -1,12 +1,12 @@
 # NOTICE
 
-## Project licence and scope (2026-12-23)
+## Project licence and scope (2026-12-24)
 
 Required Notice: Copyright (c) 2026 Z5 Extensions contributors.
 
-The project's own code and documentation, to the extent that the maintainers have the right to license them, are offered under the PolyForm Noncommercial License 1.0.0 (see LICENSE). Commercial use, including paid redistribution, paid firmware installation and commercial photography using the licensed software, is not granted under this licence. The permitted uses and exceptions are defined in the licence itself.
+The project's own code and documentation, to the extent that the respective copyright holders have authorized these terms, are offered under MIT + Commons Clause 1.0 with project-specific supplementary terms and permissions (see LICENSE). Professional photography and filmmaking, commercial sale or licensing of the resulting media, and ordinary resale of a used camera without a software-related surcharge or premium are expressly permitted. The licence does not grant paid redistribution, paid downloads or paid firmware installation, or a premium attributable to preinstalled project software.
 
-This change does not revoke MIT permissions already granted for earlier versions or separately licensed contributions. Those materials remain available under their original terms; the former project MIT licence is preserved in `licenses/legacy-project-MIT.txt`. All third-party code and assets retain their own licences and attribution requirements. No rights over Nikon firmware are granted.
+This change does not revoke permissions already granted for earlier versions or separately licensed contributions. The former project MIT licence remains available in `licenses/legacy-project-MIT.txt`; the previous PolyForm Noncommercial 1.0.0 text is archived in `licenses/legacy-project-PolyForm-Noncommercial-1.0.0.txt` for historical reference. All third-party code and assets retain their own licences and attribution requirements. No rights over Nikon firmware are granted.
 ## No affiliation
 
 This is an independent, experimental project. It is not affiliated with, authorised by, endorsed by, or supported by Nikon Corporation. "Nikon" and "Z 5" are trademarks of their owners and are used only to describe compatibility.
