@@ -211,6 +211,6 @@ Z5-D39-使用说明.pdf / 功能介绍.pdf
 
 ## 致谢与许可
 
-本项目自 2026-12-23 起，对维护者有权授权的自有代码与文档采用 [PolyForm Noncommercial 1.0.0](LICENSE)，不授权任何商业用途（包括出售固件、收费刷机及使用本项目软件进行商业摄影）；许可正文规定的允许用途与例外以正文为准。此前按 MIT 发布的版本及独立许可的贡献仍保留原许可，第三方材料不受本次变更影响。详见 [NOTICE.md](NOTICE.md)。内置汉字字形来自 Google Noto Sans CJK SC（SIL OFL 1.1，`licenses/OFL-Noto-CJK.txt`）。随包 LUT 1–9 号来自 NextZ5（MIT，`licenses/LUT-NextZ5-MIT.txt`）。`src/z5mod-sdk/` 来自 z5mod（MIT）。
+本项目对维护者有权授权的自有代码与文档采用 [PolyForm Noncommercial 1.0.0](LICENSE)，不授权任何商业用途（包括出售固件、收费刷机及使用本项目软件进行商业摄影）；许可正文规定的允许用途与例外以正文为准。此前按 MIT 发布的版本及独立许可的贡献仍保留原许可，第三方材料不受本次变更影响。详见 [NOTICE.md](NOTICE.md)。内置汉字字形来自 Google Noto Sans CJK SC（SIL OFL 1.1，`licenses/OFL-Noto-CJK.txt`）。随包 LUT 1–9 号来自 NextZ5（MIT，`licenses/LUT-NextZ5-MIT.txt`）。`src/z5mod-sdk/` 来自 z5mod（MIT）。
 
 感谢 [z5mod](https://github.com/youyli03/z5mod)、[NextZ5](https://github.com/11ly322/nextz5-fw)、[wonder-lantern-z30](https://github.com/WonderLantern/wonder-lantern-z30)、[z7ii-extensions](https://github.com/JKWTCN/z7ii-extensions)、[WonderLantern-z6](https://github.com/WonderLantern/WonderLantern-z6) 与 [z7-qemu](https://github.com/WonderLantern/z7-qemu) / [z6-qemu](https://github.com/WonderLantern/z6-qemu) 的作者和贡献者。
