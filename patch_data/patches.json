@@ -2,7 +2,7 @@
  "version": "D39",
  "stock_package_sha256": "efc0ce70dcafdd96c64e95d8d50f6b7f0509fc0c2840b28d12b6f9e4877ee776",
  "stock_main_sha256": "1d9742a951ea8a8ebe695fa9bb1f29a3be73e16dfe4a8372d997e903bbc58e98",
- "output_sha256": "0a30eb879b6cac7b43570951c034f2a7c1f6c2d39175ee604ccdce4158d792d1",
+ "output_sha256": "1b4a93679853e6ec38296ac2c9fd7d004be2ea8911d16696f50fc0d6d3bad2bd",
  "card_module_sha256": "771030826a25ce2b78bd29ac053e509127a1e8afb38e8eb40878c6e0d83203b4",
  "card_sounds": {
   "1.WAV": "69649ece764b1979108db1de924d5f98438ba88ee88c5f0b471c65f5e9045109",
@@ -1697,6 +1697,12 @@
    "offset": "0x7344c7",
    "expected": "00",
    "replacement": "05"
+  },
+  {
+   "name": "pixel_mapping_body_cap_9e6d04",
+   "offset": "0x9e6d04",
+   "expected": "07",
+   "replacement": "06"
   },
   {
    "name": "d34_14887a8",
